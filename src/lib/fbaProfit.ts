@@ -1,13 +1,13 @@
 /**
  * FBA 利润测算纯计算引擎。
- * 来源（固定版本 f9f2d1bc6cb9f19214e5f0fda021d0eee01ec3ed）：
- * https://raw.githubusercontent.com/rughouse-fba-tools/fba-calculator/f9f2d1bc6cb9f19214e5f0fda021d0eee01ec3ed/index.html
+ * 来源（固定版本 70fe5b9004425a777f80f743d29f427fca37964b）：
+ * https://raw.githubusercontent.com/rughouse-fba-tools/fba-calculator/70fe5b9004425a777f80f743d29f427fca37964b/index.html
  *
  * 口径：2026 US FBA Size Tier、配送费、仓储费、入库配置费、
  * 整箱头程计费重，以及 7 个头程渠道的单件利润。
  */
 export const FBA_PROFIT_SOURCE_URL =
-  "https://raw.githubusercontent.com/rughouse-fba-tools/fba-calculator/f9f2d1bc6cb9f19214e5f0fda021d0eee01ec3ed/index.html";
+  "https://raw.githubusercontent.com/rughouse-fba-tools/fba-calculator/70fe5b9004425a777f80f743d29f427fca37964b/index.html";
 
 export type DimensionUnit = "cm" | "in";
 export type WeightUnit = "g" | "kg" | "lb";
@@ -41,7 +41,7 @@ export interface FbaProfitInput {
   storageUtilizationSurcharge: boolean;
   storageAgedOver30DaysRate: number;
   fuelSurchargeRate: number;
-  refundRate: number;
+  returnLossUsd: number;
   couponRate: number;
   productCategory: FbaProductCategory;
   fulfillmentSeason: FulfillmentSeason;
@@ -104,6 +104,7 @@ export interface FbaProfitResult {
     fuelSurchargeUsd: number;
     fulfillmentFeeUsd: number;
     cogsUsd: number;
+    returnLossUsd: number;
     effectiveSellingPriceUsd: number;
     selectedFbaTotalUsd: number;
   };
@@ -193,7 +194,7 @@ export const DEFAULT_FBA_PROFIT_INPUT: FbaProfitInput = {
   cogsRmb: 89.5, exchangeRateRmbPerUsd: 7.095,
   advertisingRate: 0.12, storageTurnoverWeeks: 15,
   storageUtilizationSurcharge: false, storageAgedOver30DaysRate: 1,
-  fuelSurchargeRate: 0.035, refundRate: 0, couponRate: 0,
+  fuelSurchargeRate: 0.035, returnLossUsd: 0, couponRate: 0,
   productCategory: "非服装", fulfillmentSeason: "非旺季",
   storageSeason: "offpeak", referralRate: 0.15,
   packCountLength: 1, packCountWidth: 2, packCountHeight: 3,
@@ -442,7 +443,10 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
     ? input.exchangeRateRmbPerUsd : 0;
   const cogsUsd = exchangeRate > 0 ? nonNegative(input.cogsRmb) / exchangeRate : 0;
   const advertisingRate = rate(input.advertisingRate, "广告消耗占比", warnings);
-  const refundRate = rate(input.refundRate, "预计退货率", warnings);
+  const returnLossUsd = nonNegative(input.returnLossUsd);
+  if (!Number.isFinite(input.returnLossUsd) || input.returnLossUsd < 0) {
+    warnings.push("每单退货损失金额无效，已按$0处理");
+  }
   const couponRate = rate(input.couponRate, "Coupon费用率", warnings);
   const referralRate = rate(input.referralRate, "佣金率", warnings);
   const effectiveSellingPriceUsd = priceUsd * (1 - couponRate);
@@ -458,7 +462,7 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
     const fbaTotalUsd = storageFee + fulfillmentFee + channelInboundFee;
     const netRevenue = effectiveSellingPriceUsd * (1 - referralRate);
     const profitBeforeAd = netRevenue - fbaTotalUsd - cogsUsd - freightUsd;
-    const calculatedProfit = (profitBeforeAd - priceUsd * advertisingRate) * (1 - refundRate);
+    const calculatedProfit = profitBeforeAd - priceUsd * advertisingRate - returnLossUsd;
     const netProfitUsd = Number.isFinite(calculatedProfit) ? calculatedProfit : 0;
     const result: FreightProfitResult = {
       ...definition,
@@ -497,6 +501,7 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
       fuelSurchargeUsd: fuelSurcharge,
       fulfillmentFeeUsd: fulfillmentFee,
       cogsUsd,
+      returnLossUsd,
       effectiveSellingPriceUsd,
       selectedFbaTotalUsd: selectedChannel.fbaTotalUsd,
     },
