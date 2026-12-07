@@ -27,17 +27,18 @@ const EMPTY_FBA_PROFIT_INPUT: FbaProfitInput = {
   exchangeRateRmbPerUsd: 0,
   advertisingRate: 0,
   storageTurnoverWeeks: 0,
-  packCountLength: 0,
-  packCountWidth: 0,
-  packCountHeight: 0,
-  cartonTareKg: 0,
-  packMarginLengthCm: 0,
-  packMarginWidthCm: 0,
-  packMarginHeightCm: 0,
+  packCountLength: 1,
+  packCountWidth: 2,
+  packCountHeight: 3,
+  cartonTareKg: 1.3,
+  packMarginLengthCm: 2,
+  packMarginWidthCm: 2.5,
+  packMarginHeightCm: 6,
+  plannedCartonWeightLimitKg: 22.68,
 };
 
 const REFERENCE_SOURCE_URL =
-  "https://github.com/rughouse-fba-tools/fba-calculator/blob/f9f2d1bc6cb9f19214e5f0fda021d0eee01ec3ed/index.html";
+  "https://github.com/rughouse-fba-tools/fba-calculator/blob/70fe5b9004425a777f80f743d29f427fca37964b/index.html";
 const AMAZON_FBA_SOURCE_URL =
   "https://sellercentral.amazon.com/help/hub/reference/external/GABBX6GZPA8MSZGW";
 
@@ -375,10 +376,10 @@ function FbaProfitCalculator() {
                 </div>
                 <p className="fba-profit__hint">这里只设置基础仓储费之外的额外附加费；选择“不适用 / 豁免”时，基础仓储费仍正常计算。实际仓储利用率以 FBA Dashboard 为准。</p>
                 <div className="fba-profit__section fba-profit__field-grid fba-profit__field-grid--two">
-                  <NumericField id="fba-profit-refund-rate" label="预计退货率" unit="%" value={roundInput(input.refundRate * 100)} step={0.5} min={0} max={100} onChange={(value) => updateInput("refundRate", value / 100)} />
+                  <NumericField id="fba-profit-return-loss" label="每单退货损失金额" unit="$/单" value={input.returnLossUsd} step={0.1} min={0} onChange={(value) => updateInput("returnLossUsd", value)} />
                   <NumericField id="fba-profit-coupon-rate" label="Coupon 费用率" unit="%" value={roundInput(input.couponRate * 100)} step={0.5} min={0} max={100} onChange={(value) => updateInput("couponRate", value / 100)} />
                 </div>
-                <p className="fba-profit__hint">Coupon 按比例折减到手售价后再计算佣金；退货率按整单利润的期望损失简化折减，未拆分退货处理费等细项。</p>
+                <p className="fba-profit__hint">每单退货损失金额请填写已将退货率、退货处理费和不可售损耗等摊销到每个销售订单后的平均 USD 损失，系统直接从单件利润中扣除；Coupon 按比例折减到手售价后再计算佣金。</p>
               </div>
             </section>
 
@@ -544,6 +545,7 @@ function FbaProfitCalculator() {
                   <div className="fba-profit__stat"><span>佣金税率</span><strong>{fixed(input.referralRate * 100, 0)}%</strong></div>
                   <div className="fba-profit__stat"><span>采购成本（折 USD）</span><strong>{usd(result.fees.cogsUsd)}</strong></div>
                   <div className="fba-profit__stat"><span>头程运费（折 USD）</span><strong>{usd(result.selectedChannel.freightUsd)}</strong></div>
+                  <div className="fba-profit__stat"><span>每单退货损失（手动）</span><strong>{usd(result.fees.returnLossUsd)}</strong></div>
                 </div>
 
                 <h3 className="fba-profit__margin-title">各头程渠道利润率对比</h3>
@@ -563,7 +565,7 @@ function FbaProfitCalculator() {
                 </div>
 
                 <div className="fba-profit__note">
-                  <strong>假设与限制：</strong>当前模型按 Amazon US 2026-01-15 起生效的 FBA 费率测算；仓储费按自然月区分淡旺季，仓储利用率附加费仅在手动选择“适用”时计入；入库配置费使用参考模型的区间中点，Extra Large 因参考数据缺失按 0 处理；AGL 两个公司自有渠道按免收独立入库配置费处理。广告费按原售价比例扣除，Coupon 先折减售价，退货率按整单利润期望损失简化折减。头程价格、Amazon 账单、低库存费、SIPP、锂电池及其他独立费用可能改变实际利润，请以承运商报价和 Seller Central 账单为准。来源：
+                  <strong>假设与限制：</strong>当前模型按 Amazon US 2026-01-15 起生效的 FBA 费率测算；仓储费按自然月区分淡旺季，仓储利用率附加费仅在手动选择“适用”时计入；入库配置费使用参考模型的区间中点，Extra Large 因参考数据缺失按 0 处理；AGL 两个公司自有渠道按免收独立入库配置费处理。广告费按原售价比例扣除，Coupon 先折减售价；每单退货损失金额为手动填写的平均摊销损失，直接从单件利润中扣除。头程价格、Amazon 账单、低库存费、SIPP、锂电池及其他独立费用可能改变实际利润，请以承运商报价和 Seller Central 账单为准。来源：
                   <a href={REFERENCE_SOURCE_URL} target="_blank" rel="noreferrer">固定版本参考模型</a>、
                   <a href={AMAZON_FBA_SOURCE_URL} target="_blank" rel="noreferrer">Amazon US FBA 费率说明</a>。
                 </div>
