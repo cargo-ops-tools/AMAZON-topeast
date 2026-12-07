@@ -103,6 +103,20 @@ describe("FBA profit engine", () => {
       .toBeCloseTo(0.57, 10);
   });
 
+  it("deducts the manually entered return loss directly from every channel", () => {
+    const baseline = calculateFbaProfit(DEFAULT_FBA_PROFIT_INPUT);
+    const withReturnLoss = calculateFbaProfit({
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      returnLossUsd: 2.5,
+    });
+
+    expect(withReturnLoss.fees.returnLossUsd).toBe(2.5);
+    expect(withReturnLoss.channels.default_sea.netProfitUsd)
+      .toBeCloseTo(baseline.channels.default_sea.netProfitUsd - 2.5, 10);
+    expect(withReturnLoss.channels.west_air.netProfitUsd)
+      .toBeCloseTo(baseline.channels.west_air.netProfitUsd - 2.5, 10);
+  });
+
   it("uses dangerous-goods storage rates without utilization surcharge stacking", () => {
     const dangerous = calculateFbaProfit({
       ...DEFAULT_FBA_PROFIT_INPUT,
@@ -197,7 +211,7 @@ describe("FBA profit engine", () => {
       exchangeRateRmbPerUsd: 0,
       advertisingRate: Number.NaN,
       fuelSurchargeRate: Number.POSITIVE_INFINITY,
-      refundRate: -1,
+      returnLossUsd: -1,
       couponRate: 2,
       referralRate: Number.NaN,
       storageTurnoverWeeks: Number.NaN,
