@@ -33,9 +33,9 @@
 
 ## FBA 利润测算假设与限制
 
-- 参考并组件化合并自 [rughouse-fba-tools/fba-calculator](https://github.com/rughouse-fba-tools/fba-calculator/tree/f9f2d1bc6cb9f19214e5f0fda021d0eee01ec3ed)，固定来源版本为 `f9f2d1bc6cb9f19214e5f0fda021d0eee01ec3ed`。
+- 参考并组件化合并自 [rughouse-fba-tools/fba-calculator](https://github.com/rughouse-fba-tools/fba-calculator/tree/70fe5b9004425a777f80f743d29f427fca37964b)，固定来源版本为 `70fe5b9004425a777f80f743d29f427fca37964b`。
 - 费率口径为 Amazon US 2026，Size Tier、FBA 配送费、仓储费、入库配置费和头程渠道费率均为前端固定规则；实际费用以 Seller Central 账单和物流商报价为准。
-- Coupon 按售价比例折减后再计算佣金；退货按整单利润的期望损失简化折减，未拆分退款佣金、退货处理费和可售库存回流。
+- Coupon 按售价比例折减后再计算佣金；每单退货损失金额由用户手动填写，表示已将退货率、退货处理费和不可售损耗等摊销到每个销售订单后的平均 USD 损失，并直接从单件利润中扣除。
 - 两个 AGL 公司自有渠道按参考工具口径免计独立入库配置费；其余渠道计入。
 
 ## 广告测算模型边界
