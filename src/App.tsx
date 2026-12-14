@@ -9,6 +9,7 @@ import {
   CircleDollarSign,
   Images,
   PackageCheck,
+  PackageMinus,
   Star,
   TrendingUp,
   Warehouse,
@@ -21,6 +22,7 @@ import InventoryCostSimulator from "./InventoryCostSimulator";
 import ProductImageStudio from "./ProductImageStudio";
 import ProfitDecisionDesk from "./ProfitDecisionDesk";
 import ProfitSimulator from "./ProfitSimulator";
+import ReturnLossCalculator from "./ReturnLossCalculator";
 import ReviewScoreCalculator from "./ReviewScoreCalculator";
 import SalesPromotionPlanPage from "./SalesPromotionPlanPage";
 
@@ -35,6 +37,7 @@ const MODULE_IDS = [
   "cargo-declaration",
   "hourly-ads",
   "advertising-estimator",
+  "return-loss",
 ] as const;
 
 type ModuleId = (typeof MODULE_IDS)[number];
@@ -75,8 +78,15 @@ function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    if (!window.matchMedia("(max-width: 620px)").matches) return;
     const activeButton = moduleNavRef.current?.querySelector<HTMLButtonElement>(".nav-item.active");
+    if (!window.matchMedia("(max-width: 620px)").matches) {
+      const sidebar = moduleNavRef.current?.parentElement;
+      if (sidebar && sidebar.scrollHeight > sidebar.clientHeight && activeButton) {
+        const target = activeModule === "advertising-estimator" ? activeButton.nextElementSibling : activeButton;
+        (target ?? activeButton).scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
     if (activeButton && moduleNavRef.current) {
       moduleNavRef.current.scrollTo({ left: Math.max(0, activeButton.offsetLeft - 8), behavior: "smooth" });
     }
@@ -151,6 +161,11 @@ function App() {
             <span><b>广告测算</b><small>竞品花费、CPC 与订单占比</small></span>
             <ChevronRight size={16} />
           </button>
+          <button className={`nav-item ${activeModule === "return-loss" ? "active" : ""}`} type="button" aria-current={activeModule === "return-loss" ? "page" : undefined} onClick={() => selectModule("return-loss")}>
+            <PackageMinus size={18} />
+            <span><b>退货损失测算</b><small>可售、不可售与退货处理费</small></span>
+            <ChevronRight size={16} />
+          </button>
         </nav>
 
         <div className="sidebar-status">
@@ -169,6 +184,7 @@ function App() {
       <div className="module-screen" hidden={activeModule !== "cargo-declaration"}><CargoDeclarationCalculator /></div>
       <div className="module-screen" hidden={activeModule !== "hourly-ads"}><HourlyAdsAnalysis /></div>
       <div className="module-screen" hidden={activeModule !== "advertising-estimator"}><AdvertisingEstimator /></div>
+      <ReturnLossCalculator active={activeModule === "return-loss"} />
     </div>
   );
 }

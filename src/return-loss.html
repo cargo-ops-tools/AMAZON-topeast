@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>退货损失测算 · 亚马逊通用工具箱</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173443;--muted:#5a7180;--line:#dfe7ea;--accent:#006f63;--light:#e5f5ee;--amber:#b16328}
+body{margin:0;background:#f2f5f6;color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}button{border:1px solid #cfdade;background:#fff;padding:8px 14px;border-radius:8px;font-size:13px;cursor:pointer;font-weight:550;white-space:nowrap}
+button:hover{border-color:#80afa6;color:var(--accent);background:#f1fbf8}
+button:disabled{opacity:.48;cursor:default}
+.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{background:#005f54;color:white}
+.link{color:var(--accent);border:none;background:transparent;padding:1px 0;font-weight:600}
+.link:hover{text-decoration:underline;background:none}
+:focus-visible{outline:3px solid #6cbfb3;outline-offset:2px}
+.wrap{margin:auto;width:min(1190px,94%)}header{background:white;border-bottom:1px solid var(--line)}
+.row,.top,.brand,nav,.headline,.title,.line,.split,.sum,.field,.note,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top{min-height:64px}.brand{font-size:19px;font-weight:750;letter-spacing:.03em}.brand span{padding-left:16px;border-left:1px solid #d7e0e5;font-size:14px;font-weight:500;color:var(--muted)}
+h1,h2,p{margin:0}h1{font-size:26px;line-height:1.4}h2{font-size:16px;letter-spacing:.02em}
+.headline{margin:23px 0 17px}.headline p,small,.sub,footer{font-size:12.5px;color:var(--muted)}.headline p{margin-top:3px}
+.card,.hero{border:1px solid var(--line);border-radius:14px;background:white;overflow:hidden}
+label{display:block;color:#435c6c;font-size:13px}.field{background:#f8fbfb;border:1px solid #d4dfe3;height:41px;border-radius:7px;padding:0 11px;gap:6px;margin-top:6px;color:var(--muted);min-width:0}
+input{min-width:0;outline:0!important;border:0;background:transparent;width:100%;font-size:16px;font-weight:600;color:var(--ink);padding:0;appearance:textfield}
+input::placeholder{font-weight:400;font-size:13px;color:#8496a0}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none}
+.field:focus-within{background:white;outline:2px solid #55ae9f;outline-offset:-1px}
+.field.invalid{outline:2px solid #c55c38;background:#fff4ef}
+details{padding:13px 18px;color:#506875;font-size:12.5px}summary{cursor:pointer;font-size:14px;color:var(--ink);font-weight:600}details p{margin:9px 0 0}
+footer{padding:15px 0 25px;font-size:12px;flex-wrap:wrap}.tools{display:flex;gap:12px;align-items:center}
+#list{margin-top:17px}table{width:100%;white-space:nowrap;font-size:13px;border-collapse:collapse;text-align:right}.scroll{overflow:auto}
+th,td{border-top:1px solid var(--line);padding:10px 16px}th{font-weight:500;color:var(--muted);background:#f6f9fa}td:first-child,th:first-child{text-align:left}td button{margin-left:14px}
+#toast{padding:11px 19px;background:#143c46;color:#fff;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);border-radius:9px;max-width:95%;z-index:5}
+[hidden]{display:none!important}
+
+.base,.auto,.figs,.both,.feeResults,.caseSum{display:grid;gap:14px}
+.base{grid-template-columns:1.1fr 1.15fr 1fr 1fr 1fr 1fr;align-items:end;padding:17px 20px 15px}
+.base label,.auto label,.field,.figs>div,.case,.auto>div{min-width:0}
+.base .field,.auto .field{height:38px;margin-top:4px}
+.field span{white-space:nowrap}.field input{font-size:15px}
+.good,.good input{color:var(--accent)}.bad,.bad input{color:#a45319}
+.good .field{background:#effbf6;border-color:#b3dfd0}.bad .field{background:#fff7ee;border-color:#f1d6bb}
+.split{padding:0 20px 13px;justify-content:flex-end;font-size:12px;gap:12px;color:var(--muted)}.split button,.headline button,.feeHd button{font-size:12px}.split span:first-child{margin-right:auto}
+.bar{width:min(20vw,230px);border-radius:5px;height:7px;overflow:hidden;background:#e5a565}.bar div{height:100%;background:#129180}
+.fees{margin-top:14px}.feeHd{padding:14px 20px 0}.auto{padding:10px 20px 15px;grid-template-columns:1fr 1.2fr 1.3fr 1.1fr 1.85fr;align-items:end}
+select{width:100%;min-width:0;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer;padding:0}
+#unit{width:45px;font-weight:600;color:var(--accent);flex-shrink:0}
+#autoPrice{display:block;color:var(--accent);font-size:15px;font-weight:600}
+#fee:not(:focus)::placeholder,.autoAdmin:not(:focus)::placeholder{color:var(--accent);font-size:14px;font-weight:600}
+.auto .field:has(input:disabled){opacity:.55}
+#workings{color:#4c6471;font-size:12px;line-height:1.6;align-self:center;padding:2px 0 0 9px}
+.feeResults{grid-template-columns:1fr 1fr 1.2fr 1.2fr;gap:12px;padding:11px 20px;background:#ecf7f4;color:#2d625b}
+.feeResults div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-right:12px;font-size:12px;border-right:1px solid #c6e3da}
+.feeResults div:last-child{border:0;padding-right:0}.feeResults b{font-size:16px;color:#055e53;overflow-wrap:anywhere}
+#message{background:#fff5e4;color:#8b4c18;padding:9px 18px;font-size:13px}
+.figs{grid-template-columns:1fr 1fr 1fr;margin:15px 0;background:linear-gradient(110deg,#163747,#12424a);padding:18px 0;border-radius:14px;color:#f2f9fa;gap:0}
+.figs>div{padding:0 24px}.figs>div+div{border-left:1px solid #ffffff30}
+.figs h2{font-size:14px;font-weight:500}.figs strong{display:block;font-size:31px;line-height:1.4;letter-spacing:-.015em;margin:2px 0;overflow-wrap:anywhere}
+.figs div:last-child strong{color:#91eace}.figs small{color:#c2d7db;display:block;font-size:12px}
+.both{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.case{padding:0 19px 14px}
+.case .title{padding:16px 0 10px;flex-wrap:wrap;gap:6px}.title h2{display:flex;align-items:center;gap:9px}
+.case h2:before{content:"";height:16px;width:4px;border-radius:3px;background:#008772}.case:last-child h2:before{background:#d78b49}
+.title span{font-size:12px;color:#5d7280}
+.caseSum{grid-template-columns:1fr 1fr;margin-bottom:6px;padding:11px 15px;background:#eff8f5;border-radius:9px;color:#245a54;font-size:12px}
+.case:last-child .caseSum{background:#fdf4eb;color:#874c22}
+.caseSum strong{font-size:21px;display:block;overflow-wrap:anywhere}.caseSum div+div{border-left:1px solid #17344319;padding-left:20px}
+.line{display:grid;grid-template-columns:1.23fr minmax(100px,1fr);gap:10px;min-height:42px;padding:5px 0}
+.line+.line{border-top:1px solid #edf1f2}.line>span{display:flex;align-items:center;gap:7px}
+.sign{display:inline-grid;place-items:center;background:#edf2f5;border-radius:5px;width:17px;height:17px;color:#425e71;font-weight:600;flex:none}.minus .sign{background:#daf4eb;color:var(--accent)}
+.line .field{margin:0;height:31px;background:white;font-size:12px}.line input{font-size:14px;text-align:right}
+.line .field.autoCell{background:#f2f9f7;border-color:#d3e9e1;color:#247265}.autoCell b{font-size:14px}
+.line .autoCell span{font-size:11px;color:#43786f}
+.footnote{font-size:12px;color:#5a7180;padding:10px 2px}.case .extra{background:#f6f9fa;padding:13px 15px;border-radius:9px;margin-top:12px;color:#506673;font-size:12px;line-height:1.8}
+.extra strong{display:block;font-size:13px;margin-bottom:4px;color:var(--ink)}
+details a{color:var(--accent)}.title{align-items:center}#list .title{padding:15px 18px}
+@media(max-width:1020px){.base{grid-template-columns:repeat(3,1fr)}.auto{grid-template-columns:repeat(4,1fr);gap:9px 13px}#workings{grid-column:1/-1;padding:0}.feeResults div{display:block}.feeResults b{display:block}.figs>div{padding:0 16px}.figs strong{font-size:25px}.case{padding:0 14px 12px}}
+@media(max-width:760px){.both{grid-template-columns:1fr}.base,.auto{grid-template-columns:1fr 1fr;gap:10px 13px;padding:13px 14px}.feeHd{padding:12px 14px 0}.split{flex-wrap:wrap;padding:0 14px 11px;gap:6px}.split span:first-child{flex-basis:100%}.bar{flex:1}.brand span{display:none}.headline{margin:15px 0}.headline h1{font-size:22px}.headline p{font-size:12px}.headline .sub{display:none}.feeResults{grid-template-columns:1fr 1fr;padding:11px 14px;gap:8px}.feeResults div:nth-child(2){border:0}.figs{padding:10px 0;display:block}.figs>div{display:grid;grid-template-columns:1fr auto;gap:0 5px;align-items:center;padding:8px 0;margin:0 15px}.figs>div+div{border-left:0;border-top:1px solid #ffffff20}.figs strong{font-size:22px}.figs small{grid-column:span 2;font-size:11px}.figs h2{font-size:13px}.top{min-height:55px}.brand{font-size:15px;gap:6px}.brand svg{width:24px}nav{gap:6px}button{padding:6px 9px;font-size:12px}.caseSum div+div{padding-left:12px}h2{font-size:15px}.line>span,.line .field,label{font-size:12px}.field{padding:0 8px}.feeHd .sub{font-size:11px}.feeHd{flex-wrap:wrap;gap:3px}}
+@media(max-width:420px){.top .brand{font-size:13px;gap:4px}.brand svg{width:21px}button{padding:6px}.field input{font-size:14px}.line>span{gap:4px}.line .autoCell span{font-size:10px}#unit{width:39px}.caseSum strong{font-size:18px}.figs strong{font-size:21px}.feeResults div{padding-right:3px}.feeResults b{font-size:15px}.line{gap:5px}}
+.readout{min-width:0;align-self:stretch;padding:7px 12px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 7px;background:#f1f6f7;border-radius:9px;color:#355263;font-size:13px}
+.readout output{color:var(--accent);font-weight:700;line-height:1.35;font-size:16px;text-align:right;overflow-wrap:anywhere}
+.readout small{grid-column:1/-1;color:var(--muted);font-size:12px}
+.salesReadout{grid-column:span 2;background:#eaf7f2}
+.salesReadout output{font-size:18px}.salesReadout small{color:#477368}
+.case .adjust{border-top:1px solid var(--line);padding:11px 0 0;margin-top:5px}
+.adjust summary{font-size:13px;font-weight:500;color:#465e70}
+.adjust summary b{float:right;color:var(--accent);font-weight:550;font-size:12px}
+.adjust[open] summary{margin-bottom:6px}
+.adjust .line>.field{height:32px}
+.case .autoCell b{overflow-wrap:anywhere;text-align:right}
+.case .autoCell span{white-space:nowrap}
+.case .line>span{font-size:13px}
+.case .line .field{gap:4px}
+.both{align-items:start}
+.returnAvg{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:12px;padding:10px 18px;font-size:13px;background:#fff}
+.returnAvg strong{color:var(--accent);margin-left:8px;font-size:16px}.returnAvg span{color:var(--muted);font-size:12px}
+@media(min-width:1021px) and (max-width:1150px){.costReadout{padding:7px 8px;gap:2px 5px}.costReadout output{font-size:14px}.costReadout span,.costReadout small{font-size:11px}}
+@media(max-width:760px){.readout{padding:6px 9px;grid-template-columns:1fr;gap:1px;align-self:stretch}.readout span{font-size:12px}.readout output{font-size:15px;text-align:left}.readout small{display:none}.salesReadout{grid-row:2;grid-column:2}.readout.costReadout{grid-row:6;grid-column:2}.case .line>span{font-size:12px}.returnAvg{align-items:flex-start;flex-direction:column;gap:2px;padding:10px 14px}.case .autoCell b{font-size:13px}.case .autoCell span{font-size:10px}}
+@media(max-width:760px){.base>label:first-child{grid-column:1/-1}.base .salesReadout{grid-row:3;grid-column:2}}
+.rateLabel{display:flex;gap:3px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px;color:#435c6c}.rateLabel button{font-size:12px}
+.base>div{min-width:0}
+.shipOptions summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-size:13px;font-weight:500}
+.shipOptions{padding:10px 20px;border-top:1px solid var(--line)}.shipOptions summary::-webkit-details-marker{display:none}
+.shipOptions summary span:first-child{font-weight:600;color:#28576a}.shipOptions summary span:first-child:before{content:"＋";display:inline-block;color:var(--accent);margin-right:5px;font-size:15px;font-weight:bold}
+.shipOptions[open] summary span:first-child:before{content:"−"}
+.shipOptions summary span:last-child{color:var(--muted);font-size:12px;text-align:right}
+.shipOptions[open] summary{margin-bottom:8px}
+.shipOptFields{display:grid;grid-template-columns:minmax(210px,1fr) 3fr;gap:14px;align-items:center;margin-bottom:4px}.shipOptFields .field{height:36px}
+.shipOptFields p{font-size:12px;color:var(--muted);margin:0}
+#toast{pointer-events:none}
+@media(max-width:760px){.shipOptFields{grid-template-columns:1fr}}
+@media(max-width:760px){.shipOptions{padding:10px 14px}.shipOptions summary{align-items:flex-start;flex-direction:column;gap:2px}.shipOptions summary span:last-child{text-align:left}.shipOptFields{gap:9px}.shipOptFields label,.rateLabel,.rateLabel label{font-size:12px}}
+@media(max-width:400px){.rateLabel button{font-size:11px;padding:0}}
+.caseHelp{margin:0 0 14px;border:1px solid #bee2d9;background:#eaf7f3;border-radius:12px;color:#2d5d59}
+.sampleRow{display:flex;gap:20px;justify-content:space-between;align-items:center;padding:14px 19px}
+.sampleRow h2{font-size:16px;color:#14534c;letter-spacing:0}
+.sampleRow p{font-size:13px;line-height:1.65;margin-top:3px}.sampleRow .tools{gap:9px}
+.sampleRow small{font-size:12px;color:#486b69}.sampleRow strong{color:#00675a}
+.caseHelp details{padding:0 19px 11px;color:#375e60}
+.caseHelp summary{font-size:12px;color:#006a60;line-height:1.6}
+.caseHelp details[open] summary{margin-bottom:7px}
+.guideGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;border-top:1px solid #c6e3da;padding:10px 0 2px}
+.guideGrid b{display:block;color:#164940;margin-bottom:3px}
+body.preview input[readonly],body.preview select:disabled{cursor:default;opacity:1;-webkit-text-fill-color:currentColor}
+body.preview .field:not(.autoCell){background-color:#f6faf9}
+body.preview input:read-only:placeholder-shown{-webkit-text-fill-color:#8b999e}
+body.preview #defaultPair,body.preview #switchUnit,body.preview #list{display:none!important}
+body:not(.preview) .caseHelp{background:white;border:1px solid var(--line)}
+body:not(.preview) .sampleRow{padding:10px 18px 4px}
+body:not(.preview) .sampleRow h2{font-size:14px}
+body:not(.preview) .sampleRow small{display:none}
+body:not(.preview) .sampleRow p{font-size:12.5px;color:var(--muted)}
+@media(max-width:850px){.sampleRow{flex-direction:column;align-items:stretch;gap:9px;padding:13px 14px 10px}.sampleRow h2{font-size:15px}.sampleRow p{font-size:12px}.caseHelp details{padding:0 14px 10px}.guideGrid{grid-template-columns:1fr;gap:10px}.sampleRow .tools button{flex:1;min-height:34px}.caseHelp{margin-bottom:11px}body:not(.preview) .sampleRow{padding:10px 14px}}
+@media(min-width:851px){.sampleRow .tools{flex-shrink:0}}
+.entryHint{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff8eb;color:#81501c;border-bottom:1px solid #f3e6ce;padding:10px 20px;font-size:13px}
+.entryHint .link{font-size:12px;color:#81501c;border-bottom:1px solid #cca56a;line-height:1.4}
+.entryHint.ready{background:#edf8f4;color:#166257;border-color:#dbede7}
+.entryHint.problem{background:#fff2ee;color:#a83624;border-color:#f3dfda}
+body.preview .entryHint{display:none}
+.mark{display:inline-flex;align-items:center;vertical-align:middle;margin-left:5px;font-size:11px;font-weight:550;line-height:1.5;border-radius:4px;background:#edf2f4;color:#526d7b;padding:1px 5px;white-space:nowrap}
+.mark[data-kind=required]{background:#fff0ec;color:#b12e20}
+.mark[data-kind=conditional]{background:#fff4d9;color:#8e550c}
+.mark[data-kind=auto]{background:#e5f4ef;color:#19685d}
+.base .mustFill,.auto .mustFill{background:#fffcf9;border-color:#e4b99c}
+.field.mustFill:focus-within{background:#fff;border-color:#55ae9f}
+#rateTitle{display:inline-flex;align-items:center;white-space:nowrap}
+#switchUnit{white-space:nowrap;font-size:11.5px}
+.feeChoice{color:#805019;font-size:12px;background:#fff6e6;border-radius:6px;padding:5px 10px;margin:10px 20px 0}
+#guide .needGuide{border-top:1px solid #c6e3da;padding:8px 0;margin-top:6px;font-size:12.5px}
+#guide .needGuide b{color:var(--ink)}
+#guide .guideGrid{margin-top:0}
+.field,input,select{scroll-margin-block:110px}
+@media(min-width:1021px) and (max-width:1170px){.base,.auto{gap:12px 9px;padding-left:14px;padding-right:14px}.base label,.auto label{font-size:12px}.mark{margin-left:3px;font-size:10.5px;padding:1px 3px}#switchUnit{font-size:11px}.base{grid-template-columns:1.13fr 1.1fr 1.08fr 1.1fr 1fr 1fr}}
+@media(max-width:760px){.entryHint{padding:10px 14px;font-size:12px;gap:8px}.feeChoice{margin:10px 14px 0}.mark{font-size:10.5px;margin-left:4px;padding:1px 4px}.base label,.auto label{font-size:12px}#switchUnit{font-size:11px}.rateLabel{gap:2px}}
+@media(max-width:385px){.mark{margin-left:3px;padding:1px 3px;font-size:10px}.base,.auto{column-gap:10px;padding-inline:10px}.base label,.auto label{font-size:11.5px}#switchUnit{font-size:10.5px}.rateLabel{gap:1px}}
+/* Match the tool suite's header, surface colors and spacing. */
+:root{--ink:#17201d;--muted:#617069;--line:#dce4df;--accent:#1d654d;--light:#eaf4ef}
+body{font-family:Inter,"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f3f5f2;display:flow-root}
+.wrap{width:100%;padding-inline:clamp(18px,4vw,60px)}
+header{border-bottom-color:#dfe4e0}
+.top{min-height:132px;align-items:flex-end;gap:18px;padding-block:28px 24px}
+.top h1{margin:7px 0 5px;line-height:1.1;font-size:28px}
+.top p{font-size:13px;color:#6a746f}
+.eyebrow{color:#887039;font-size:10px;font-weight:800}
+nav{gap:8px;flex-wrap:wrap}
+button,.field{border-radius:5px}
+button{font-size:12px;font-weight:600}
+button.primary{background:#203b30;border-color:#203b30}
+button.primary:hover{background:#325643}
+main.wrap{padding-block:20px 26px}
+.card,.caseHelp,.caseSum,.readout,.figs{border-radius:7px}
+.card,.caseHelp{box-shadow:0 5px 16px rgb(32 46 39 / 4%)}
+.caseHelp{background:#fff;border-color:#d9dfdb}
+body.preview .caseHelp{border-color:#e2b65a;box-shadow:inset 3px 0 #d9a441}
+.sampleRow h2{color:var(--ink)}
+.sampleRow p,.sampleRow small{color:#52675d}
+.sampleRow{padding-block:12px 8px}
+.figs{background:#20362d;box-shadow:0 9px 26px rgb(32 54 45 / 8%)}
+.figs small{color:#c4d6ca}.figs div:last-child strong{color:#f7d38b}
+.field:not(.autoCell){background:#f8faf9}
+#toast{position:static;max-width:none;transform:none;padding:9px 14px;background:#e3f3ea;border-radius:5px;color:#14563e;margin:0 0 12px;font-size:13px}
+@media(min-width:1021px) and (max-width:1290px){.wrap{padding-inline:24px}.base,.auto{gap:12px 8px;padding-inline:14px}.base label,.auto label{font-size:12px}.mark{margin-left:3px;padding:1px 3px}.base{grid-template-columns:1fr 1.2fr 1.1fr 1.14fr 1fr 1fr}}
+@media(min-width:761px) and (max-width:1020px){.wrap{padding-inline:20px}.top{min-height:112px;padding-block:20px}.top h1{font-size:25px}.case .line>span{font-size:12px}.case .autoCell b{font-size:13px}}
+@media(max-width:760px){.top{align-items:flex-start;flex-direction:column;gap:12px;min-height:auto;padding-block:18px 14px}.top h1{font-size:23px}.top p{font-size:12px}.wrap{padding-inline:12px}main.wrap{padding-top:14px}nav{justify-content:flex-start}button{font-size:12px}.base,.auto{padding-inline:11px;gap:10px}.mark{font-size:10px;padding:1px 3px}.guideGrid{font-size:12px}.sampleRow .tools button{min-width:0}.figs strong{font-size:21px}}
+@media(max-width:375px){.base,.auto{padding-inline:9px;column-gap:7px}.base label,.auto label{font-size:11px}#switchUnit{font-size:10px}.mark{padding:1px 2px}.line{grid-template-columns:1fr minmax(116px,1fr)}.case{padding-inline:10px}.field input{font-size:14px}.top nav{gap:6px}}
+</style></head>
+<body>
+<header><div class="wrap top">
+<div><div class="eyebrow">板块十一 · RETURN LOSS CALCULATOR</div><h1>退货损失测算</h1><p>美国站 FBA 箱包 · 按款式测算退货损失（美元）</p></div>
+<nav><button id="reset">清空</button><button id="save">暂存结果</button><button class="primary" id="csv">导出 CSV</button></nav>
+</div></header>
+<main class="wrap">
+<div id="toast" hidden role="status"></div>
+<section class="caseHelp" aria-label="单款填写示例">
+<div class="sampleRow">
+<div><h2 id="sampleName">填写示例 · DEMO-001</h2>
+<p id="sampleTip">按 1,000 件发货、15% 退货率试算，预计退回 150 件，其中 22 件超过处理费阈值。</p>
+<small>款号和经营数据均为虚构示例。套用后，请将成本、费用和销售数据改为实际值。</small></div>
+<div class="tools">
+<button id="useSample">套用示例</button>
+<button class="primary" id="blankEntry">从空白填写</button>
+<button class="primary" id="backEntry" hidden>返回我的填写</button>
+<button id="seeSample" hidden>查看填写示例</button>
+</div></div>
+<details id="guide"><summary>各栏怎么填</summary>
+<p class="needGuide"><b>必填</b>　平均客单、当月发货件数、退货率（或退货件数）。有退货时填 FBA 去程费，有不可售退货时再填采购和头程成本。没有相应费用可填 0。<br><b>已预填</b>　可售率、不可售率和类目退货阈值可按实际修改，保留默认值即可参与计算。<br><b>条件必填</b>　有超额计费件数时，填尺寸分段和计费重量，或直接填超额处理单价。选填项可留空。</p>
+<div class="guideGrid">
+<div><b>1　填发货和退货数据</b>平均客单填折后、退款前的单件均价。示例按 $14.99 × 1,000 件算出销售额 $14,990。退货率填 15 就表示 15%，也可以切换为按件数填 150。</div>
+<div><b>2　区分两类退货</b>可售率填退回商品中还能正常销售的比例。示例填 82.36%，不可售率自动补为 17.64%。不可售的每件库存损失为采购 $3.20 ＋ 头程 $0.80。</div>
+<div><b>3　填配送费和处理费</b>原单去程费填 $4.50，亚马逊未返还配送费时，返还栏留空。示例假定大号标准件、计费重 1 lb，自动匹配 $3.39/件。已有账单可手填单价，其他费用仅在发生时填写。</div>
+</div></details>
+</section>
+<section class="card"><div class="entryHint" id="entryHint"><span id="entryText" aria-live="polite" role="status"></span><button id="goMissing" class="link">去填写</button></div><section class="base">
+<label>款号或名称<span class="mark" id="flag-sku"></span><div class="field"><input type="text" id="sku" maxlength="40" autocomplete="off" placeholder="可留空"></div></label>
+<label><span id="priceLabel">平均客单（美元/件）</span><span class="mark" id="flag-avgPrice"></span><div class="field"><span>$</span><input type="number" inputmode="decimal" autocomplete="off" id="avgPrice" placeholder="如 14.99" step="any" min="0"></div></label>
+<label>当月发货件数<span class="mark" id="flag-qty"></span><div class="field"><input type="number" inputmode="numeric" autocomplete="off" id="qty" placeholder="如 1000" step="1" min="1" max="100000000"><span>件</span></div></label>
+
+<div><div class="rateLabel"><label for="rate" id="rateTitle"><span id="rateTextLabel">当前退货率</span><span class="mark" id="flag-rate"></span></label><button class="link" id="switchUnit">按件数填</button></div><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="rate" min="0" max="100" step="any" placeholder="如 15"><input type="number" inputmode="numeric" id="actual" min="0" max="100000000" step="1" autocomplete="off" placeholder="如 150" hidden disabled><span id="rateUnit">%</span></div></div>
+<label class="good">可售率<span class="mark" id="flag-pctS"></span><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="pctS" min="0" max="100" step="any" value="82.36"><span>%</span></div></label>
+<label class="bad">不可售率<span class="mark" id="flag-pctU"></span><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="pctU" min="0" max="100" step="any" value="17.64"><span>%</span></div></label>
+<label>采购成本/件<span class="mark" id="flag-purchase"></span><div class="field"><span>$</span><input type="number" id="purchase" autocomplete="off" inputmode="decimal" min="0" step="any" placeholder="如 3.20"></div></label>
+<label>头程成本/件<span class="mark" id="flag-freight"></span><div class="field"><span>$</span><input type="number" id="freight" autocomplete="off" inputmode="decimal" min="0" step="any" placeholder="如 0.80"></div></label>
+<label>FBA 去程费/件<span class="mark" id="flag-fba"></span><div class="field"><span>$</span><input type="number" id="fba" autocomplete="off" inputmode="decimal" min="0" step="any" placeholder="如 4.50"></div></label>
+<div class="readout salesReadout"><span>同期商品销售额</span><output aria-label="同期商品销售额" id="sales" for="avgPrice qty">—</output><small id="salesCalc">平均客单 × 当月发货件数</small></div>
+<div class="readout costReadout"><span>单件库存成本</span><output aria-label="单件库存成本" id="landed" for="purchase freight">—</output><small>采购成本 ＋ 头程成本</small></div>
+</section>
+<div class="split"><span id="splitText">修改任一比例，另一项自动补足至 100%。</span><div class="bar"><div id="portion"></div></div><button class="link" id="defaultPair">恢复默认比例</button></div>
+<details class="shipOptions" id="shipOptions"><summary><span>去程配送费返还（选填）</span><span id="optSummary">未填写时按 $0 计</span></summary>
+<div class="shipOptFields">
+<label>亚马逊返还的去程费/件<div class="field"><span>$</span><input type="number" step="any" min="0" id="credit" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
+<p>用账单中的去程配送费返还总额除以该批退货件数。若上方已填扣除返还后的配送费，此处留空，避免重复抵扣。</p>
+</div></details>
+</section>
+<section class="card fees">
+<div class="row feeHd"><h2>退货处理费</h2><button id="help" class="link">计费规则与公式</button></div>
+<div id="feeChoice" class="feeChoice" hidden></div>
+<div class="auto">
+<label>类目退货阈值<span class="mark" id="flag-limit"></span><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="limit" min="0" max="100" step="any" value="12.8"><span>%</span></div></label>
+<label>FBA 尺寸分段<span class="mark" id="flag-tier"></span><div class="field"><select id="tier" autocomplete="off"><option value="">请选择</option><option value="small">小号标准件</option><option value="large">大号标准件</option><option value="bulky">大件（Bulky）</option><option value="xl">超大件（XL）</option><option value="manual">手填账单单价</option></select></div></label>
+<div><label for="weight">亚马逊计费重量<span class="mark" id="flag-weight"></span></label><div class="field"><input id="weight" type="number" inputmode="decimal" autocomplete="off" placeholder="计费重" min="0" step="any"><select id="unit" aria-label="计费重量单位" autocomplete="off"><option value="lb">lb</option><option value="oz">oz</option><option value="g">g</option><option value="kg">kg</option></select></div></div>
+<label>超额处理单价<span class="mark" id="flag-fee"></span><div class="field"><span>$</span><input type="number" inputmode="decimal" autocomplete="off" id="fee" min="0" step="any" placeholder="自动 / 手填"><span>/件</span></div></label>
+<div id="workings"></div>
+</div>
+<div class="feeResults">
+<div><span id="countCaption">预计退回件数</span><b id="returned">—</b></div>
+<div>超额计费件数<b id="excess">—</b></div>
+<div>超额处理费合计<b id="charge">—</b></div>
+<div>每件退货分摊处理费<b id="unitFee">—</b></div>
+</div>
+<div id="message" hidden></div>
+</section>
+<section class="figs" aria-live="polite">
+<div><h2>SPU 退货损失额</h2><strong id="total">—</strong><small id="totalCalc">可售损失合计 ＋ 不可售损失合计</small></div>
+<div><h2>每发一件分摊损失</h2><strong id="perShip">—</strong><small id="shipCalc">总损失 ÷ 当月发货件数</small></div>
+<div><h2>SPU 退货损失率</h2><strong id="lossRate">—</strong><small id="ratioCalc">总损失 ÷ 同期商品销售额 × 100%</small></div>
+</section>
+<section class="both">
+<section class="card case">
+<div class="title"><h2>退回可售商品损失</h2><span id="sCount"></span></div>
+<div class="caseSum"><div>每退回一件可售商品<strong id="perS">—</strong></div><div>可售损失合计<strong id="sumS">—</strong></div></div>
+<div id="sRows"></div>
+<details class="adjust" id="sAdjust"><summary>其他费用与回款（选填）<b id="sNet"></b></summary><div id="sExtra"></div></details>
+</section>
+<section class="card case">
+<div class="title"><h2>退回不可售商品损失</h2><span id="uCount"></span></div>
+<div class="caseSum"><div>每退回一件不可售商品<strong id="perU">—</strong></div><div>不可售损失合计<strong id="sumU">—</strong></div></div>
+<div id="uRows"></div>
+<details class="adjust" id="uAdjust"><summary>其他费用与回款（选填）<b id="uNet"></b></summary><div id="uExtra"></div></details>
+</section>
+</section>
+<section class="card returnAvg"><div>每退一件平均损失<strong id="perReturn">—</strong></div><span id="returnCalc">两类退货损失合计 ÷ 预计退回件数。</span></section>
+<div class="footnote">分项与合计分别四舍五入。去程费按扣除返还后的金额计入损失。其他费用和回款按对应退货类型的单件均额填正数，留空按 $0 计。账单金额可在选填区覆盖退款管理费。</div>
+<details class="card" id="rules"><summary>计费规则与损失公式</summary>
+<p><b>同期商品销售额</b> ＝ 平均客单 × 当月发货件数。这里的平均客单按折后、退款前的单件成交均价填写。订单包含多件时，先将金额折算到每件。</p>
+<p><b>单件成本</b>　采购成本和头程成本相加得到单件库存成本。退回可售的商品按库存回库，库存成本损失为 $0。退回不可售的商品计入该成本，再减去实际赔偿和净回款。</p>
+<p><b>FBA 配送费</b>　配送损失 ＝（原单每件去程配送费 − 每件退货的去程返还）× 退货件数。可售和不可售商品按各自退货件数分别计入。已抵扣的返还金额无需再填入其他回款。</p>
+<p><b>两种比例</b>　退货率按同期发货件数计算。可售率和不可售率按退回件数计算，默认分别为 82.36% 和 17.64%，可修改任意一项。</p>
+<p><b>退货处理费</b>　按美国站箱包类目估算，阈值默认 12.8%。当月发货少于 25 件或退货率不超过阈值时，费用为零。超额处理费合计 ＝ 当月发货件数 ×（当前退货率 − 类目退货阈值）× 超额处理单价。合计除以预计退回件数得到每件分摊额，只计入一次。</p>
+<p>按单个商品当月发货、当月及随后两个月内的实物退回件数统计。使用 2026 年美国站非服鞋费率，适用于截至 2027 年 1 月 31 日发出的商品。请选亚马逊计费分段并填<b>计费重量</b>，大件指 Small Bulky / Large Bulky。账单单价优先，全部豁免可填 0。特殊减免与取整以账单为准。<a href="https://sellercentral.amazon.com/help/hub/reference/external/GZGEQLTM3RZXUV6T?language=en_us" target="_blank" rel="noopener noreferrer">退货处理费表</a></p>
+<p><b>退款管理费</b>　按一行一件、全额退款预估。按平均客单的 15% 计算原佣金，最低 $0.30。退款管理费取原佣金的 20% 与 $5 中较小值。若含多件、不同价格或部分退款，请直接填写实际均额。<a href="https://sell.amazon.com/pricing/" target="_blank" rel="noopener noreferrer">销售佣金</a>　<a href="https://sellercentral.amazon.com/help/hub/reference/external/G21531?locale=en" target="_blank" rel="noopener noreferrer">退款管理费</a></p>
+<p><b>退货损失额</b>　两类退货分别将单件费用减去回款，再乘各自的预计件数并相加。不可售的库存成本包含采购与分摊头程。计算保留完整精度，页面按显示位数四舍五入。</p>
+<p><b>每发一件分摊的损失</b> ＝ SPU 退货损失额 ÷ 当月发货件数。<b>每退一件平均损失</b> ＝ SPU 退货损失额 ÷ 预计退回件数。<b>SPU 退货损失率</b> ＝ SPU 退货损失额 ÷ 同期商品销售额 × 100%。分母为零时显示“—”。</p>
+</details>
+<section class="card" id="list" hidden><div class="title"><h2>本页暂存结果</h2><button id="csvAll">导出全部 CSV</button></div><div class="scroll"><table><thead><tr><th>款号或名称</th><th>平均客单/件</th><th>当月发货件数</th><th>同期商品销售额</th><th>退回总件数</th><th>可售损失合计</th><th>不可售损失合计</th><th>退货损失额</th><th>每发一件损失</th><th>退货损失率</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<footer><span>退货损失测算　·　USD</span><span>暂存记录仅在当前页面有效，刷新或关闭前请导出。</span></footer>
+</main>
+<script>
+'use strict';
+
+const $=id=>document.getElementById(id), set=(id,v)=>$(id).textContent=v;
+const val=(id,v)=>$(id).value=v??'';
+const escapeHTML=x=>String(x).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+const fmt=(v,n=2,z=n)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:z,maximumFractionDigits:n});
+const qty=v=>fmt(v,2,0),pct=v=>fmt(v*100)+'%',rateText=v=>fmt(v,5,0)+'%';
+const cash=(v,n=2)=>v==null?'—':(v<-.5*10**-n?'−':'')+'$'+fmt(Number(Math.abs(v).toPrecision(15)),n);
+const average=v=>v==null?'待补':cash(v,Math.abs(v*100-Math.round(v*100))<1e-8?2:4);
+const map=[
+ ['库存成本损失/件','sCost','cost'],
+ ['去程配送费（未返还）','sShip','uShip'],
+ ['退款管理费','sAdmin','uAdmin'],
+ ['退货处理费/件','sAuto','uAuto'],
+ ['重新包装及贴标费用','pack',''],
+ ['移除及销毁费用','','dispose'],
+ ['其他退货费用','sOther','uOther'],
+ ['亚马逊补偿 / 赔偿','comp','reimb',true],
+ ['清算净回款','','clear',true],
+ ['二手销售净回款','','used',true]
+];
+const defs={};
+const captions={sCost:'可售回库',cost:'采购＋头程',sShip:'去程净额',uShip:'去程净额',sAdmin:'自动估算',uAdmin:'自动估算',sAuto:'自动均摊',uAuto:'自动均摊'};
+function makeRows(code){
+ const col=code==='s'?1:2,base=[],extra=[];
+ for(const r of map){
+  const k=r[col];if(!k)continue;
+  const name=k==='comp'?'亚马逊补偿':k==='reimb'?'亚马逊赔偿':r[0];
+  const desc=(code==='s'?'可售':'不可售')+' · '+name;
+  const caption='<span><i class="sign">'+(r[3]?'−':'+')+'</i>'+name+'</span>';
+  if(captions[k]){
+   base.push('<div class="line">'+caption+'<div class="field autoCell"><span id="'+k+'Source">'+captions[k]+'</span><b id="'+k+'">—</b></div></div>');
+   if(!k.endsWith('Admin'))continue;
+  }
+  defs[k]=desc;
+  const admin=k.endsWith('Admin');
+  extra.push('<label class="line '+(r[3]?'minus':'')+'">'+(admin?'<span>退款管理费（覆盖估算）</span>':caption)+'<div class="field"><span>$</span><input id="'+(admin?k+'Override':k)+'" type="number" min="0" step="any" autocomplete="off" inputmode="decimal" aria-label="'+desc+'" placeholder="'+(admin?'留空自动估算':'0')+'"></div></label>');
+ }
+ $(code+'Rows').innerHTML=base.join('');
+ $(code+'Extra').innerHTML=extra.join('');
+}
+makeRows('s');makeRows('u');
+const rawKeys=['avgPrice','qty','rate','actual','credit','limit','pctS','pctU','weight','fee','purchase','freight','fba',...Object.keys(defs)];
+const fieldId=k=>k.endsWith('Admin')?k+'Override':k;
+const keys=['sku','tier','unit',...rawKeys];
+const labels={actual:'退货件数',credit:'去程返还',purchase:'采购成本/件',freight:'头程成本/件',fba:'FBA配送费/件',avgPrice:'平均客单',qty:'当月发货件数',rate:'当前退货率',limit:'类目退货阈值',pctS:'可售率',pctU:'不可售率',weight:'计费重量',fee:'超额处理单价',...defs};
+const tierNames={small:'小号标准件',large:'大号标准件',bulky:'大件',xl:'超大件',manual:'手填账单单价'};
+const start={limit:12.8,pctS:82.36,pctU:17.64,tier:'',unit:'lb'};
+const unitToLb={lb:1,oz:1/16,g:1/453.59237,kg:1000/453.59237};
+const roundN=(x,n=8)=>Number(x.toFixed(n));
+function priceByTier(t,w,u){
+ if(!t||t==='manual'||w==null||w<=0)return null;
+ const pounds=roundN(w*unitToLb[u],10);
+ if(!(pounds>0))return null;
+ const inc=x=>Math.ceil(x-1e-10);
+ let cents;
+ if(t==='small'&&pounds<=1)cents=[178,184,190,196,202,208,214,221][inc(pounds*8)-1];
+ if(t==='large'&&pounds<=20)cents=pounds<=3?[236,270,305,339,370,401,432,463,466,468,471,473][inc(pounds*4)-1]:500+5*inc((pounds-3)*4);
+ if(t==='bulky'&&pounds<=50)cents=674+32*Math.max(0,inc(pounds-1));
+ if(t==='xl'){
+  if(pounds<=50)cents=2633+38*Math.max(0,inc(pounds-1));
+  else if(pounds<=70)cents=4012+75*Math.max(0,inc(pounds-51));
+  else if(pounds<=150)cents=5245+75*Math.max(0,inc(pounds-71));
+  else cents=15735+19*Math.max(0,inc(pounds-151));
+ }
+ return cents==null?null:cents/100;
+}
+let byCount=false;
+const validReturn=(x)=> x.byCount?x.actual!=null:x.rate!=null;
+const returnsOf=x=>x.qty>0&&validReturn(x)?(x.byCount?x.actual:x.qty*x.rate/100):null;
+const rateOrDash=v=>v==null?'—':rateText(roundN(v,5));
+function selectInput(mode){
+ byCount=!!mode;
+ $('actual').hidden=$('actual').disabled=!byCount;
+ $('rate').hidden=$('rate').disabled=byCount;
+ set('rateTextLabel',byCount?'退货件数':'当前退货率');
+ $('rateTitle').htmlFor=byCount?'actual':'rate';
+ set('switchUnit',byCount?'按比例填':'按件数填');
+ set('rateUnit',byCount?'件':'%');set('countCaption',byCount?'实际退回件数':'预计退回件数');
+}
+function switchInput(){
+ const q=$('qty').valueAsNumber,rate=$('rate').valueAsNumber,a=$('actual').valueAsNumber;
+ if(byCount)val('rate',q>0&&a>=0&&a<=q?roundN(100*a/q,10):$('rate').value);
+ else {const n=roundN(q*rate/100);val('actual',q>0&&rate>=0&&rate<=100&&Number.isInteger(n)?n:'')}
+ selectInput(!byCount);render();$(byCount?'actual':'rate').focus();
+}
+function read(){
+ const x={sku:$('sku').value.trim(),tier:$('tier').value,unit:$('unit').value},errors=[];
+ for(const k of rawKeys){
+  const el=$(fieldId(k)),v=el.value===''?null:el.valueAsNumber;
+  const bad=(!el.validity.valid||v!=null&&(!Number.isFinite(v)||v>1e12))&&!el.disabled;
+  el.parentNode.classList.toggle('invalid',bad);
+  if(bad)errors.push(k);
+  x[k]=el.disabled?null:v;
+ }
+ x.byCount=byCount;
+ if(byCount){
+  if(x.actual!=null&&x.qty>0&&x.actual>x.qty){errors.push('actual');$('actual').parentNode.classList.add('invalid')}
+  x.rate=x.actual!=null&&x.qty>0?100*x.actual/x.qty:null;
+ }else $('rate').parentNode.classList.toggle('invalid',errors.includes('rate'));
+ if(x.fba!=null&&x.credit!=null&&x.credit>x.fba){errors.push('credit');$('credit').parentNode.classList.add('invalid')}
+ if(errors.includes('credit'))$('shipOptions').open=true;
+ return {x,errors:[...new Set(errors)]};
+}
+function compute(x){
+ const ready=x.qty>0&&x.rate!=null&&x.limit!=null;
+ const n=returnsOf(x);
+ const validPair=x.pctS!=null&&x.pctU!=null&&Math.abs(x.pctS+x.pctU-100)<1e-7&&Math.min(x.pctS,x.pctU)>=0;
+ const s=n!=null&&validPair?n*x.pctS/100:null,u=n!=null&&validPair?n*x.pctU/100:null;
+ const waived=x.qty>0&&x.qty<25;
+ const excess=ready?(waived?0:roundN(x.qty*Math.max(0,x.rate-x.limit)/100)):null;
+ const auto=priceByTier(x.tier,x.weight,x.unit),price=x.fee??auto;
+ const billed=excess===0?0:(excess!=null&&price!=null?excess*price:null);
+ const unit=billed==null?null:(n>0?billed/n:0);
+ const avgPrice=x.avgPrice>0?x.avgPrice:null;
+ const sales=x.avgPrice!=null&&x.avgPrice>=0&&x.qty>0&&Number.isInteger(x.qty)?roundN(x.avgPrice*x.qty):null;
+ const admin=avgPrice==null?null:Math.min(5,Math.max(.3,avgPrice*.15)*.20);
+ const cost=x.purchase!=null&&x.freight!=null&&x.purchase>=0&&x.freight>=0?x.purchase+x.freight:null;
+ const ship=x.fba!=null&&x.fba>=0&&(x.credit??0)<=x.fba?x.fba-(x.credit??0):null;
+ const values={sCost:0,cost,sShip:ship,uShip:ship,sAuto:unit,uAuto:unit};
+ for(const k of Object.keys(defs))values[k]=x[k]??(k.endsWith('Admin')?admin:0);
+ function single(i){
+  let v=0;
+  for(const r of map){
+   const k=r[i];if(!k)continue;
+   if(values[k]==null)return null;
+   v+=values[k]*(r[3]?-1:1);
+  }
+  return v;
+ }
+ const singleS=single(1),singleU=single(2);
+ const loss=(q,v)=>q===0?0:(q==null||v==null?null:q*v);
+ const sumS=loss(s,singleS),sumU=loss(u,singleU);
+ const total=sumS==null||sumU==null?null:sumS+sumU;
+ const divide=by=>total==null||!by?null:total/by;
+ return {sales,n,s,u,ready,validPair,waived,excess,auto,price,billed,unit,admin,values,singleS,singleU,sumS,sumU,total,perShip:divide(x.qty),perReturn:divide(n),share:divide(sales)};
+}
+let live=null,toastTimer;
+function toast(msg){set('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000)}
+// 标注由测算所需的输入决定，不改变原有计费或导出规则。
+let nextInput='';
+function flagField(k,status,kind='plain',description=''){
+ const tag=$('flag-'+k),el=$(k==='rate'&&byCount?'actual':k);
+ tag.textContent=status;
+ tag.dataset.kind=kind;
+ tag.title=description||status;
+ el.setAttribute('aria-required',String(kind==='required'));
+ el.setAttribute('aria-describedby',tag.id);
+ el.closest('.field').classList.toggle('mustFill',kind==='required'&&el.value==='');
+}
+function markRequired(x,errors,readyForExport,m){
+ const needs=[],invalid=new Set(errors);
+ const add=(name,id)=>needs.push([name,id]);
+ const required=(name,id,value,field=id)=>{
+  flagField(field,'必填','required');
+  if(value==null)add(name,id);
+ };
+ const qok=x.qty>0&&!invalid.has('qty');
+ const rateKey=byCount?'actual':'rate';
+ const hasReturns=invalid.has(rateKey)||x[rateKey]==null?null:x[rateKey]>0;
+ const needInventory=hasReturns===false||x.pctU===0?false:hasReturns&&x.pctU>0?true:null;
+ flagField('sku','选填');
+ required('平均客单','avgPrice',x.avgPrice);
+ required('当月发货件数','qty',x.qty);
+ required(byCount?'退货件数':'退货率',rateKey,x[rateKey],'rate');
+ $(byCount?'rate':'actual').removeAttribute('aria-required');
+ if(x.avgPrice===0)invalid.add('avgPrice');
+ const pairEmpty=x.pctS==null||x.pctU==null;
+ const pairDefault=x.pctS===start.pctS&&x.pctU===start.pctU;
+ for(const k of ['pctS','pctU'])flagField(k,pairEmpty?'填一项':pairDefault?'已预填':'联动',pairEmpty?'conditional':'auto','填任意一项，另一项自动补足到 100%');
+ if(pairEmpty)add('可售率或不可售率任选一项','pctS');
+ if(x.limit==null)required('类目退货阈值','limit',null);
+ else flagField('limit',x.limit===start.limit?'已预填':'已填写','auto','可调整，不能为空');
+ function variable(k,name,applies,tip){
+  if(applies===true)required(name,k,x[k]);
+  else if(applies===false)flagField(k,'免填','plain',tip);
+  else flagField(k,'条件必填','conditional',tip);
+ }
+ variable('purchase','采购成本',needInventory,'有不可售退货时填写，没有成本可填 0');
+ variable('freight','头程成本',needInventory,'有不可售退货时填写，没有成本可填 0');
+ variable('fba','去程 FBA 配送费',hasReturns,'有退货时填写，无费用可填 0');
+ const canDecide=qok&&x.rate!=null&&!invalid.has(rateKey)&&x.limit!=null&&!invalid.has('limit');
+ const chargeable=canDecide?(errors.length?compute(x):m).excess>0:((qok&&x.qty<25)||hasReturns===false?false:null);
+ const manual=x.tier==='manual',specified=x.fee!=null,auto=m.auto;
+ const choice=$('feeChoice');
+ choice.hidden=true;
+ if(chargeable!==true){
+  for(const k of ['tier','weight','fee'])flagField(k,chargeable===false?'免填':'条件必填',chargeable===false?'plain':'conditional','产生超额计费件数时，选择自动匹配或手填单价');
+ }else if(manual||specified){
+  flagField('tier',manual?'手填模式':'选填');
+  flagField('weight','免填');
+  required('超额处理单价','fee',x.fee);
+ }else{
+  const selected=!!x.tier||x.weight!=null;
+  for(const k of ['tier','weight'])flagField(k,selected?'必填':'方式一',selected?'required':'conditional','自动匹配时请同时填写尺寸分段与计费重量，也可直接填单价');
+  flagField('fee',auto!=null?'自动匹配':selected?'可手填':'方式二',auto!=null?'auto':'conditional','手填单价可替代尺寸分段和计费重量');
+  if(auto==null){
+   choice.hidden=false;
+   choice.textContent='两种计费方式任选一种。方式一，选择尺寸分段并填写计费重量。方式二，直接填写超额处理单价。';
+   if(selected&&x.tier&&x.weight!=null)invalid.add('weight');
+   else add(selected?(x.tier?'计费重量或超额处理单价':'尺寸分段或超额处理单价'):'退货处理费的计价信息（两种方式任选一种）',x.tier?'weight':'tier');
+  }
+ }
+ const hint=$('entryHint');
+ nextInput=invalid.size?fieldId([...invalid][0]):needs[0]?.[1]||'';
+ hint.classList.toggle('ready',!!readyForExport);
+ hint.classList.toggle('problem',invalid.size>0);
+ const wanted=needs.map(n=>n[0]).join('、');
+ const pending=invalid.size?'请核对'+[...invalid].map(k=>labels[k]||k).join('、')+(x.avgPrice===0?'（平均客单须大于 0）':'')+'。':'';
+ set('entryText',readyForExport?'必填项已填齐，可以暂存或导出。':pending+(wanted?'还需填写'+wanted+'。':!pending?'请核对下方输入提示。':''));
+ $('goMissing').hidden=!nextInput||!!readyForExport;
+ set('goMissing',invalid.size?'去核对':'去填写');
+}
+$('goMissing').onclick=()=>{
+ const el=$(nextInput);if(!el)return;
+ const details=el.closest('details');if(details)details.open=true;
+ el.focus({preventScroll:true});el.scrollIntoView({block:'center',behavior:'smooth'});
+};
+
+function render(){
+ const manual=$('tier').value==='manual';
+ $('unit').disabled=$('weight').disabled=manual;
+ const {x,errors}=read();
+ const ok=!errors.length;
+ const explain=k=>k==='actual'?'退货件数须为 0 到发货件数之间的整数。':k==='credit'?'去程返还不能为负或超过原单去程费。':k==='qty'?'发货件数须为 1 至 1 亿之间的整数。':k==='rate'?'退货率应在 0 到 100% 之间。':'请核对'+labels[k]+'的取值。';
+ set('optSummary',errors.includes('credit')?'请核对返还金额':x.credit>0?'每退一件返还 '+average(x.credit):'未填写时按 $0 计');
+ const m=compute(ok?x:{...x,qty:null,rate:null});
+ const show=v=>v==null?'—':average(v);
+ const count=v=>v==null?'—':qty(v)+' 件';
+ const notes=[];
+ live=ok&&m.validPair&&m.total!=null&&m.sales>0&&m.ready?x:null;
+ $('save').disabled=$('csv').disabled=!live;
+ markRequired(x,errors,live,m);
+ $('portion').style.width=m.validPair?x.pctS+'%':'0%';
+ set('splitText',!m.validPair?'请填写 0 到 100 之间的可售率或不可售率。':m.n==null?'可售率和不可售率可手填，修改一项后自动补足到 100%。':(byCount?'实际退回 '+count(m.n)+'（退货率 '+rateOrDash(x.rate)+'），预计可售 ':'预计退回 '+count(m.n)+'，其中可售 ')+count(m.s)+'，不可售 '+count(m.u)+'。');
+ $('fee').placeholder=m.auto==null?(manual?'填账单单价':'自动 / 手填'):m.auto.toFixed(2);
+ const sales=m.sales;
+ set('sales',cash(sales));
+ set('salesCalc',sales==null?'平均客单 × 当月发货件数':average(x.avgPrice)+' × '+count(x.qty));
+ set('landed',show(m.values.cost));
+ for(const k of ['sCost','cost','sShip','uShip','sAdmin','uAdmin']){
+  set(k,show(m.values[k]));
+  if(k.endsWith('Admin'))set(k+'Source',x[k]!=null?'按账单':'自动估算');
+ }
+ for(const code of ['s','u']){
+  const i=code==='s'?1:2;
+  const net=map.reduce((t,row)=>{const k=row[i];return !k||captions[k]?t:t+(row[3]?-1:1)*m.values[k]},0);
+  const adj=map.some(r=>r[i]&&!captions[r[i]]&&x[r[i]]!=null&&x[r[i]]!==0);
+  set(code+'Net',adj?(net>0?'+':'')+show(net)+' / 件':'');
+ }
+ if(ok&&m.n>0){
+  const missing=[];
+  if(m.u>0&&x.purchase==null)missing.push('采购成本');
+  if(m.u>0&&x.freight==null)missing.push('头程成本');
+  if(x.fba==null)missing.push('FBA配送费');
+  if(missing.length)notes.push('没有相应的成本或费用时，对应必填项请填 0。');
+ }
+ if(!ok)notes.push(...errors.map(explain));
+ if(!m.validPair&&ok)notes.push('可售率与不可售率合计应为 100%。');
+ if(x.limit==null)notes.push('请填写类目退货阈值。');
+ if(x.avgPrice===0)notes.push('平均客单为 0，销售额为 0，无法计算退货损失率。');
+ const badTier=x.tier&&!manual&&x.weight!=null&&m.auto==null;
+ if(badTier&&x.fee==null)notes.push('计费重量与尺寸分段不符。请确认重量和单位，或直接输入账单单价。');
+ if(m.excess>0&&m.price==null&&manual)notes.push('请填写实际超额处理单价。');
+ if(m.ready&&m.n>0&&x.avgPrice==null&&m.admin==null&&((m.s&&x.sAdmin==null)||(m.u&&x.uAdmin==null)))notes.push('请填写平均客单，系统会自动计算同期商品销售额和退款管理费。');
+ if(m.total<0)notes.push('回款超过支出，负数表示净回收。请核对是否存在重复入账。');
+ set('message',notes.join(' '));$('message').hidden=!notes.length;
+ let workings='有超额计费件数时，选尺寸分段并填计费重量，或直接填超额处理单价。';
+ if(m.ready)workings=m.waived?'当月发货不足 25 件，免收超额处理费。':m.excess===0?'退货率 '+rateText(x.rate)+' ≤ 阈值 '+rateText(x.limit)+'，超额处理费为 $0。':'超额 '+rateText(roundN(x.rate-x.limit)).slice(0,-1)+' 个百分点，'+count(m.excess)+' × '+(m.price==null?'待确定单价':average(m.price)+' ＝ '+cash(m.billed))+'。';
+ if(x.fee!=null)workings+=' 已使用手填单价。';
+ else if(m.auto!=null&&!(m.excess>0))workings+=' 匹配单价 '+cash(m.auto)+' / 件。';
+ set('workings',workings);
+ set('returned',count(m.n));set('excess',count(m.excess));set('charge',m.excess>0&&m.price==null?'待定':cash(m.billed));set('unitFee',show(m.unit));
+ set('sAuto',show(m.unit));set('uAuto',show(m.unit));
+ set('lossRate',m.share==null?'—':pct(m.share));set('total',cash(m.total));set('perShip',show(m.perShip));set('perReturn',show(m.perReturn));
+ set('totalCalc',m.total!=null?'可售 '+cash(m.sumS)+' ＋ 不可售 '+cash(m.sumU):'可售损失合计 ＋ 不可售损失合计');
+ set('shipCalc',m.perShip==null?'总损失 ÷ 当月发货件数':'每发一件分摊 · '+cash(m.total)+' ÷ '+count(x.qty));
+ set('ratioCalc',m.share==null?'总损失 ÷ 同期商品销售额 × 100%':cash(m.total)+' ÷ '+cash(m.sales)+' × 100%');
+ set('returnCalc',m.perReturn!=null?'两类退货损失合计 '+cash(m.total)+' ÷ 退回 '+count(m.n)+'。':m.n===0?'没有退货，不计算每退一件的损失。':'两类退货损失合计 ÷ 预计退回件数。');
+ for(const k of ['S','U']){
+  const n=m[k.toLowerCase()],ratio=x['pct'+k];
+  set(k.toLowerCase()+'Count',m.validPair?rateText(ratio)+(n==null?'':' · 预计 '+count(n)):'待填比例');
+  set('per'+k,show(m['single'+k]));set('sum'+k,cash(m['sum'+k]));
+ }
+}
+function pair(k){
+ const other=k==='pctS'?'pctU':'pctS',el=$(k);
+ val(other,el.value!==''&&el.validity.valid?roundN(100-el.valueAsNumber):'');
+ render();
+}
+let saved=[];
+function list(){
+ $('list').hidden=saved.length===0;
+ $('rows').innerHTML=saved.map((x,i)=>{
+  const m=compute(x);
+  return '<tr><td>'+escapeHTML(x.sku||'未命名')+'</td><td>'+average(x.avgPrice)+'</td><td>'+qty(x.qty)+'</td><td>'+cash(m.sales)+'</td><td>'+qty(m.n)+'</td><td>'+cash(m.sumS)+'</td><td>'+cash(m.sumU)+'</td><td>'+cash(m.total)+'</td><td>'+average(m.perShip)+'</td><td>'+pct(m.share)+'</td><td><button data-get="'+i+'" class="link">载入</button><button data-del="'+i+'" class="link">移除</button></td></tr>';
+ }).join('');
+}
+function exportRow(x){
+ const m=compute(x);
+ const d={'款号或名称':x.sku||'未命名','平均客单（美元/件）':x.avgPrice,'当月发货件数':x.qty,'同期商品销售额':m.sales,'采购成本/件':x.purchase??'','头程成本/件':x.freight??'','FBA配送费/件':x.fba??'','单件库存成本':m.values.cost??'','当前退货率':rateText(x.rate),'类目退货阈值':rateText(x.limit),'FBA尺寸分段':tierNames[x.tier]||'','计费重量':x.tier==='manual'?'':x.weight??'','单位':x.tier==='manual'?'':x.unit,'超额处理单价':m.price??'','单价来源':x.fee!=null?'手填':m.auto==null?'未触发':'费率表','退回件数':m.n,'可售率':rateText(x.pctS),'不可售率':rateText(x.pctU),'可售件数':m.s,'不可售件数':m.u,'超额计费件数':m.excess,'超额处理费合计':m.billed,'每件退货分摊处理费':m.unit};
+ d['可售 · 库存成本损失/件']=m.values.sCost;
+ d['不可售 · 库存成本损失/件']=m.values.cost??'';
+ d['可售 · FBA配送费/件']=m.values.sShip??'';
+ d['不可售 · FBA配送费/件']=m.values.uShip??'';
+ for(const k of Object.keys(defs)){
+  d[defs[k]]=m.values[k];
+  if(k.endsWith('Admin'))d[defs[k]+'来源']=x[k]==null?'自动估算':'手填';
+ }
+ return {...d,'退货输入方式':x.byCount?'实际件数':'退货率','去程返还/退货件':x.credit??0,'退货配送损失合计':m.n*(m.values.sShip??0),'可售单件损失':m.singleS,'退回可售商品损失':m.sumS,'不可售单件损失':m.singleU,'退回不可售商品损失':m.sumU,'SPU退货损失额':m.total,'SPU退货损失额/单个（每发一件）':m.perShip,'每退一件平均损失':m.perReturn??'','SPU退货损失率':pct(m.share)};
+}
+function csv(data){
+ const d=data.map(exportRow);
+ const quote=v=>{if(typeof v==='number')return String(+v.toFixed(8));let s=String(v).replace(/[\n\t\r]/g,' ');if(/^[\s]*[=+@-]/.test(s)&&!/^-[\d.,]+%$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const content=[Object.keys(d[0]),...d.map(r=>Object.values(r))].map(row=>row.map(quote).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+content],{type:'text/csv;charset=utf-8;'}));a.download='退货损失_'+(data.length>1?'汇总':(data[0].sku||'未命名').replace(/[^a-zA-Z0-9_\u4e00-\u9fff-]/g,'_'))+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2500);
+}
+
+function load(x){
+ selectInput(x.byCount);$('shipOptions').open=!!x.credit;
+ for(const k of keys)val(fieldId(k),x[k]);
+ for(const code of ['s','u']){
+  const i=code==='s'?1:2;
+  $(code+'Adjust').open=map.some(r=>Object.hasOwn(defs,r[i])&&x[r[i]]!=null);
+ }
+ render()
+}
+// 单款样例仅用于演示。示例预览、正在填写的记录和已暂存的记录分开管理。
+const sample=Object.freeze({...start,sku:'DEMO-001',avgPrice:14.99,qty:1000,rate:15,purchase:3.20,freight:0.80,fba:4.50,tier:'large',weight:1,unit:'lb'});
+let preview=false,draft=null;
+const panelIds=['sAdjust','uAdjust','shipOptions','rules','guide'];
+function sampleMode(flag){
+ preview=flag;
+ document.body.classList.toggle('preview',flag);
+ for(const k of keys){
+  const el=$(fieldId(k));
+  if(el.tagName==='SELECT')el.disabled=flag;
+  else el.readOnly=flag;
+ }
+ for(const id of ['reset','save','seeSample'])$(id).hidden=flag;
+ $('useSample').hidden=$('blankEntry').hidden=!flag||!!draft;
+ $('backEntry').hidden=!flag||!draft;
+ set('csv',flag?'导出示例 CSV':'导出 CSV');
+ set('sampleName',flag?'填写示例 · DEMO-001':'填写我的款式');
+ set('sampleTip',flag?'按 1,000 件发货、15% 退货率试算，预计退回 150 件，其中 22 件超过处理费阈值。':'可随时查看 DEMO-001 的填写示例，返回后保留本次输入。');
+}
+function showSample(withDraft){
+ if(withDraft){
+  draft={data:Object.fromEntries(keys.map(k=>[k,$(fieldId(k)).value])),byCount,panels:panelIds.map(k=>$(k).open)};
+ }else draft=null;
+ load(sample);
+ for(const k of panelIds)$(k).open=false;
+ sampleMode(true);
+}
+function editEntry(data,panels=[]){
+ draft=null;
+ sampleMode(false);
+ load(data);
+ panelIds.forEach((k,i)=>$(k).open=!!panels[i]);
+ $(nextInput||'sku').focus({preventScroll:true});
+}
+$('seeSample').onclick=()=>showSample(true);
+$('backEntry').onclick=()=>{if(draft)editEntry({...draft.data,byCount:draft.byCount},draft.panels)};
+$('blankEntry').onclick=()=>editEntry(start);
+$('useSample').onclick=()=>{editEntry({...sample,sku:'DEMO-001（示例）'});$('sku').select();toast('示例已转为可编辑，请按实际情况修改款号和各项数据。')};
+
+$('switchUnit').onclick=switchInput;
+$('save').onclick=()=>{if(live&&!preview){saved.push({...live});list();toast('本页已暂存 '+saved.length+' 条测算，可在下方载入或批量导出。刷新前请导出。')}};
+$('csv').onclick=()=>{if(live)csv([preview?{...live,sku:'DEMO-001（填写示例）'}:live])};$('csvAll').onclick=()=>{if(saved.length)csv(saved)};
+$('rows').onclick=e=>{
+ const {get,del}=e.target.dataset;
+ if(get!=null){load(saved[get]);document.querySelector('header').scrollIntoView({block:'start',behavior:'smooth'})}
+ else if(del!=null){saved.splice(+del,1);list()}
+};
+$('reset').onclick=()=>{load(start);$('avgPrice').focus()};
+$('defaultPair').onclick=()=>{val('pctS',start.pctS);val('pctU',start.pctU);render()};
+$('help').onclick=()=>{$('rules').open=true;$('rules').scrollIntoView({behavior:'smooth',block:'center'})};
+for(const k of keys)$(fieldId(k)).oninput=k==='pctS'||k==='pctU'?()=>pair(k):render;
+showSample(false);list();
+</script></body></html>
