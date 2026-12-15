@@ -220,6 +220,37 @@ body.preview .fees .shipOptions{display:none}
  .packing .readout{flex-direction:column;align-items:flex-start}
  .packing .readout span{font-size:11px}
 }
+.period{padding:12px 20px;background:#f7faf8;border-bottom:1px solid var(--line)}
+.periodHead{display:flex;align-items:center;gap:12px 22px}
+.shipMonth{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.shipMonth .field{height:35px;width:156px;margin:0;background:white;padding:0 8px}
+.shipMonth input{font-size:14px}
+.periodCopy{flex:1;font-size:12px;color:var(--muted);min-width:0}
+.periodCopy b{color:var(--ink);font-size:13px}
+#windowStatus{margin-left:8px}
+.periodCopy p{margin-top:2px}
+.periodHead button{font-size:12px;background:white;border-color:#b9d3c8;color:var(--accent)}
+.periodHead button:hover{background:var(--light)}
+body.preview #monthMode{display:none}
+.byMonth{margin-top:10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(180px,1.25fr);gap:14px;align-items:end}
+.byMonth .field{height:36px;margin-top:4px;background:white}
+.byMonth .field.mustFill{border-color:#e4b99c;background:#fffcf9}
+.byMonth .field.invalid{border-color:#b12e20}
+.byMonth .readout{background:#e9f4ee}
+#actual[readonly]{color:var(--accent)}
+.calcNote{display:flex;align-items:center;gap:5px 17px;flex-wrap:wrap;padding:8px 20px 10px;font-size:12px;color:#4f675c;border-top:1px solid #e0ece6}
+.calcNote b{font-weight:600;color:var(--accent)}
+.calcNote span:last-child{margin-left:auto}
+@media(max-width:1120px){.period{padding-inline:14px}.periodHead{gap:8px 14px}.shipMonth{flex-direction:column;align-items:flex-start;gap:3px}.shipMonth .field{width:147px}.periodCopy b{font-size:12px}.periodHead button{padding:7px 9px}}
+@media(max-width:760px){
+ .period{padding:11px 12px}.periodHead{flex-wrap:wrap;justify-content:space-between;gap:7px}
+ .shipMonth{flex-direction:row;gap:6px;align-items:center}.shipMonth .field{width:142px}
+ .periodCopy{order:3;flex-basis:100%}.periodCopy b{display:block}#windowStatus{margin:3px 0 0}
+ .byMonth{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.byMonth .readout{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+ .byMonth .readout small{display:block;font-size:11px}.byMonth .field{gap:2px;padding-inline:6px}.byMonth .field span{font-size:11px}
+ .byMonth label{font-size:11px}.calcNote{padding:8px 13px;display:grid;gap:2px}.calcNote span:last-child{margin-left:0}
+}
+@media(max-width:415px){.shipMonth{flex-direction:column;align-items:flex-start;gap:3px}.periodHead{align-items:flex-end}.byMonth .mark{font-size:10px;padding:0 3px;margin:0}.byMonth label>span:first-child{display:block}}
 </style></head>
 <body>
 <header><div class="wrap top">
@@ -231,7 +262,7 @@ body.preview .fees .shipOptions{display:none}
 <section class="caseHelp" aria-label="单款填写示例">
 <div class="sampleRow">
 <div><h2 id="sampleName">填写示例 · DEMO-001</h2>
-<p id="sampleTip">按 1,000 件发货、15% 退货率试算，预计退回 150 件，其中 22 件超过处理费阈值。</p>
+<p id="sampleTip">6 月发货 1,000 件，6 至 8 月预计退回其中 150 件，超额计费 22 件。</p>
 <small>款号和经营数据均为虚构示例。套用后，请将包装、成本和销售数据改为实际值。</small></div>
 <div class="tools">
 <button id="useSample">套用示例</button>
@@ -240,19 +271,34 @@ body.preview .fees .shipOptions{display:none}
 <button id="seeSample" hidden>查看填写示例</button>
 </div></div>
 <details id="guide"><summary>各栏怎么填</summary>
-<p class="needGuide"><b>必填</b>　平均客单、当月发货件数、退货率（或退货件数）。有退货时填 FBA 去程费，有不可售退货时再填采购和头程成本。没有相应费用可填 0。<br><b>已预填</b>　可售率、不可售率和类目退货阈值可按实际修改，保留默认值即可参与计算。<br><b>条件必填</b>　有超额计费件数时，填写单件包装长、宽、高和含包装毛重，系统自动计算尺寸分段、计费重量和处理单价。已知账单单价也可直接填入。</p>
+<p class="needGuide"><b>必填</b>　平均客单、发货月的发货件数、该批次三个月的累计退货率（或退回件数）。有退货时填 FBA 去程费，有不可售退货时再填采购和头程成本。没有相应费用可填 0。<br><b>已预填</b>　可售率、不可售率和类目退货阈值可按实际修改，保留默认值即可参与计算。<br><b>条件必填</b>　有超额计费件数时，填写单件包装长、宽、高和含包装毛重，系统自动计算尺寸分段、计费重量和处理单价。已知账单单价也可直接填入。</p>
 <div class="guideGrid">
-<div><b>1　填发货和退货数据</b>平均客单填折后、退款前的单件均价。示例按 $14.99 × 1,000 件算出销售额 $14,990。退货率填 15 就表示 15%，也可以切换为按件数填 150。</div>
+<div><b>1　按发货月份统计</b>发货月份可选。以 6 月发出的 1,000 件为例，只统计这批货在 6、7、8 月的实物退回。可填退货率 15%、累计 150 件，或分月填 80、50、20 件。不要混入其他批次的退货。</div>
 <div><b>2　区分两类退货</b>可售率填退回商品中还能正常销售的比例。示例填 82.36%，不可售率自动补为 17.64%。不可售的每件库存损失为采购 $3.20 ＋ 头程 $0.80。</div>
 <div><b>3　填单件包装和去程费</b>按包装后的外尺寸填写，三边会自动排序。示例为 30 × 20 × 3.5 cm、400 g，按体积重匹配大号标准件，处理费 $3.39/件。去程费按账单填 $4.50/件，未返还时返还栏留空。</div>
 </div></details>
 </section>
-<section class="card"><div class="entryHint" id="entryHint"><span id="entryText" aria-live="polite" role="status"></span><button id="goMissing" class="link">去填写</button></div><section class="base">
+<section class="card"><div class="entryHint" id="entryHint"><span id="entryText" aria-live="polite" role="status"></span><button id="goMissing" class="link">去填写</button></div>
+<section class="period" aria-label="退货统计窗口">
+<div class="periodHead">
+<label class="shipMonth"><span>发货月份<span class="mark">选填</span></span><div class="field"><input type="month" id="shipMonth" min="1900-01" max="9998-12" placeholder="YYYY-MM" autocomplete="off" aria-describedby="windowText"></div></label>
+<div class="periodCopy" aria-live="polite"><b id="windowText">退货窗口 · 发货当月及随后两个月</b><span id="windowStatus" class="mark"></span>
+<p id="windowHelp">只统计该月发出的商品在这三个月内的实物退回。请勿直接使用当月全部退货数 ÷ 当月发货数。</p></div>
+<button type="button" id="monthMode" aria-expanded="false" aria-controls="byMonth">分月填退回件数</button>
+</div>
+<div id="byMonth" class="byMonth" hidden>
+<label><span id="monthName0"></span><span class="mark" data-kind="required">必填</span><div class="field"><input id="month0" type="number" min="0" max="100000000" step="1" inputmode="numeric" autocomplete="off" placeholder="如 80"><span>件</span></div></label>
+<label><span id="monthName1"></span><span class="mark" data-kind="required">必填</span><div class="field"><input id="month1" type="number" min="0" max="100000000" step="1" inputmode="numeric" autocomplete="off" placeholder="如 50"><span>件</span></div></label>
+<label><span id="monthName2"></span><span class="mark" data-kind="required">必填</span><div class="field"><input id="month2" type="number" min="0" max="100000000" step="1" inputmode="numeric" autocomplete="off" placeholder="如 20"><span>件</span></div></label>
+<div class="readout"><span>累计退回</span><output id="monthTotal" for="month0 month1 month2">—</output><small id="monthTip">无退货填 0，三个月都需填写。</small></div>
+</div>
+</section>
+<section class="base">
 <label>款号或名称<span class="mark" id="flag-sku"></span><div class="field"><input type="text" id="sku" maxlength="40" autocomplete="off" placeholder="可留空"></div></label>
 <label><span id="priceLabel">平均客单（美元/件）</span><span class="mark" id="flag-avgPrice"></span><div class="field"><span>$</span><input type="number" inputmode="decimal" autocomplete="off" id="avgPrice" placeholder="如 14.99" step="any" min="0"></div></label>
 <label>当月发货件数<span class="mark" id="flag-qty"></span><div class="field"><input type="number" inputmode="numeric" autocomplete="off" id="qty" placeholder="如 1000" step="1" min="1" max="100000000"><span>件</span></div></label>
 
-<div><div class="rateLabel"><label for="rate" id="rateTitle"><span id="rateTextLabel">当前退货率</span><span class="mark" id="flag-rate"></span></label><button class="link" id="switchUnit">按件数填</button></div><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="rate" min="0" max="100" step="any" placeholder="如 15"><input type="number" inputmode="numeric" id="actual" min="0" max="100000000" step="1" autocomplete="off" placeholder="如 150" hidden disabled><span id="rateUnit">%</span></div></div>
+<div><div class="rateLabel"><label for="rate" id="rateTitle"><span id="rateTextLabel">窗口退货率</span><span class="mark" id="flag-rate"></span></label><button class="link" id="switchUnit">按件数填</button></div><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="rate" min="0" max="100" step="any" placeholder="如 15"><input type="number" inputmode="numeric" id="actual" min="0" max="100000000" step="1" autocomplete="off" placeholder="如 150" hidden disabled><span id="rateUnit">%</span></div></div>
 <label class="good">可售率<span class="mark" id="flag-pctS"></span><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="pctS" min="0" max="100" step="any" value="82.36"><span>%</span></div></label>
 <label class="bad">不可售率<span class="mark" id="flag-pctU"></span><div class="field"><input type="number" inputmode="decimal" autocomplete="off" id="pctU" min="0" max="100" step="any" value="17.64"><span>%</span></div></label>
 <label>采购成本/件<span class="mark" id="flag-purchase"></span><div class="field"><span>$</span><input type="number" id="purchase" autocomplete="off" inputmode="decimal" min="0" step="any" placeholder="如 3.20"></div></label>
@@ -299,11 +345,12 @@ body.preview .fees .shipOptions{display:none}
 <p>仅在账单与估算不同时填写，全部豁免可填 0。填写后优先使用账单金额。<button class="link" id="matchAgain">恢复自动匹配</button></p>
 </div></details>
 <div class="feeResults">
-<div><span id="countCaption">预计退回件数</span><b id="returned">—</b></div>
+<div><span id="countCaption">窗口预计退回</span><b id="returned">—</b></div>
 <div>超额计费件数<b id="excess">—</b></div>
 <div>超额处理费合计<b id="charge">—</b></div>
 <div>每件退货分摊处理费<b id="unitFee">—</b></div>
 </div>
+<div class="calcNote" id="chargeDetail" hidden><span id="allowanceText"></span><b id="roundedText"></b><span id="chargeBasis"></span></div>
 <div id="message" hidden></div>
 </section>
 <section class="figs" aria-live="polite">
@@ -331,16 +378,17 @@ body.preview .fees .shipOptions{display:none}
 <p><b>同期商品销售额</b> ＝ 平均客单 × 当月发货件数。这里的平均客单按折后、退款前的单件成交均价填写。订单包含多件时，先将金额折算到每件。</p>
 <p><b>单件成本</b>　采购成本和头程成本相加得到单件库存成本。退回可售的商品按库存回库，库存成本损失为 $0。退回不可售的商品计入该成本，再减去实际赔偿和净回款。</p>
 <p><b>FBA 配送费</b>　配送损失 ＝（原单每件去程配送费 − 每件退货的去程返还）× 退货件数。可售和不可售商品按各自退货件数分别计入。已抵扣的返还金额无需再填入其他回款。</p>
-<p><b>两种比例</b>　退货率按同期发货件数计算。可售率和不可售率按退回件数计算，默认分别为 82.36% 和 17.64%，可修改任意一项。</p>
-<p><b>退货处理费</b>　按美国站箱包类目估算，阈值默认 12.8%。当月发货少于 25 件或退货率不超过阈值时，费用为零。超额处理费合计 ＝ 当月发货件数 ×（当前退货率 − 类目退货阈值）× 超额处理单价。合计除以预计退回件数得到每件分摊额，只计入一次。</p>
+<p><b>退货率窗口</b>　仅统计同一商品在某一自然月发出的件数。窗口退货率 ＝ 这批货在发货当月及随后两个自然月内的实物退回件数 ÷ 该月发货件数。只退款未退货、其他月份发出的商品及窗口外的退货均不计入。窗口未结束时，结果仅供预估。可售率和不可售率按退回件数计算。</p>
+<p><b>超额整件计费</b>　类目阈值默认 12.8%，请按对应类目和月份调整。发货少于 25 件时免收。当月发货件数 × 阈值为免收费额度。用该批累计退回件数减去额度，正差额向上取整，未超出时计 0 件。以发货 600 件、退回 66 件、阈值 8.1% 为例，额度为 48.6 件，超出 17.4 件，按 18 件估算。按比例填时仅对超额计费件数取整，预计退货量及可售拆分保留小数。</p>
+<p><b>退货处理费</b>　整件计费数量 × 超额处理单价。按全部退回件数分摊，损失合计只计一次。向上取整为本工具估算方式，核账时优先填窗口内的实际件数，并以亚马逊账单为准。</p>
 <p><b>尺寸分段</b>　填单件商品包装后的外尺寸和含包装重量。切换单位时会自动换算，显示值经过舍入，计算沿用原始精度。按长边、中边、短边从大到小排序，以三边、长度加围长及重量确定符合条件的最小分段。长度加围长 ＝ 长边 ＋ 2 ×（中边 ＋ 短边）。<a href="https://sellercentral.amazon.com/help/hub/reference/external/GG5KW835AHDJCH8W?locale=en-US" target="_blank" rel="noopener noreferrer">美国站尺寸分段</a></p>
 <p><b>计费重量</b>　体积重（lb）＝ 长 × 宽 × 高（英寸）÷ 139，大件和超大件的中边与短边分别按至少 2 英寸计算。小号标准件和 150 lb 以上超大件采用实重，其余取实重与体积重中较大值。按未舍入的重量匹配处理费档位，最终以亚马逊实测及账单为准。<a href="https://sellercentral.amazon.com/help/hub/reference/external/GEVWP48HPBLEFJEY?locale=en-US" target="_blank" rel="noopener noreferrer">计费重量说明</a></p>
-<p>按单个商品当月发货、当月及随后两个月内的实物退回件数统计。采用美国站 2026 年尺寸分段（至 2027 年 1 月 14 日）和非服鞋退货处理费表（至 2027 年 1 月 31 日）。特殊减免和取整以账单为准。<a href="https://sellercentral.amazon.com/help/hub/reference/external/GZGEQLTM3RZXUV6T?language=en_us" target="_blank" rel="noopener noreferrer">退货处理费表</a></p>
+<p>采用美国站 2026 年尺寸分段（至 2027 年 1 月 14 日）和非服鞋退货处理费表（至 2027 年 1 月 31 日）。特殊减免和取整以账单为准。<a href="https://sellercentral.amazon.com/help/hub/reference/external/GZGEQLTM3RZXUV6T?language=en_us" target="_blank" rel="noopener noreferrer">退货处理费表</a></p>
 <p><b>退款管理费</b>　按一行一件、全额退款预估。按平均客单的 15% 计算原佣金，最低 $0.30。退款管理费取原佣金的 20% 与 $5 中较小值。若含多件、不同价格或部分退款，请直接填写实际均额。<a href="https://sell.amazon.com/pricing/" target="_blank" rel="noopener noreferrer">销售佣金</a>　<a href="https://sellercentral.amazon.com/help/hub/reference/external/G21531?locale=en" target="_blank" rel="noopener noreferrer">退款管理费</a></p>
 <p><b>退货损失额</b>　两类退货分别将单件费用减去回款，再乘各自的预计件数并相加。不可售的库存成本包含采购与分摊头程。计算保留完整精度，页面按显示位数四舍五入。</p>
 <p><b>每发一件分摊的损失</b> ＝ SPU 退货损失额 ÷ 当月发货件数。<b>每退一件平均损失</b> ＝ SPU 退货损失额 ÷ 预计退回件数。<b>SPU 退货损失率</b> ＝ SPU 退货损失额 ÷ 同期商品销售额 × 100%。分母为零时显示“—”。</p>
 </details>
-<section class="card" id="list" hidden><div class="title"><h2>本页暂存结果</h2><button id="csvAll">导出全部 CSV</button></div><div class="scroll"><table><thead><tr><th>款号或名称</th><th>平均客单/件</th><th>当月发货件数</th><th>同期商品销售额</th><th>退回总件数</th><th>可售损失合计</th><th>不可售损失合计</th><th>退货损失额</th><th>每发一件损失</th><th>退货损失率</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="card" id="list" hidden><div class="title"><h2>本页暂存结果</h2><button id="csvAll">导出全部 CSV</button></div><div class="scroll"><table><thead><tr><th>款号或名称</th><th>发货月份</th><th>统计方式</th><th>平均客单/件</th><th>当月发货件数</th><th>同期商品销售额</th><th>窗口退回件数</th><th>超额计费件数</th><th>可售损失合计</th><th>不可售损失合计</th><th>退货损失额</th><th>每发一件损失</th><th>退货损失率</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <footer><span>退货损失测算　·　USD</span><span>暂存记录仅在当前页面有效，刷新或关闭前请导出。</span></footer>
 </main>
 <script>
@@ -389,8 +437,9 @@ makeRows('s');makeRows('u');
 const sides=['packL','packW','packH'],packKeys=[...sides,'gross'];
 const rawKeys=['avgPrice','qty','rate','actual','credit','limit','pctS','pctU',...packKeys,'fee','purchase','freight','fba',...Object.keys(defs)];
 const fieldId=k=>k.endsWith('Admin')?k+'Override':k;
-const keys=['sku','sizeUnit','massUnit',...rawKeys];
-const labels={actual:'退货件数',credit:'去程返还',purchase:'采购成本/件',freight:'头程成本/件',fba:'FBA配送费/件',avgPrice:'平均客单',qty:'当月发货件数',rate:'当前退货率',limit:'类目退货阈值',pctS:'可售率',pctU:'不可售率',packL:'包装长',packW:'包装宽',packH:'包装高',gross:'产品重量（含包装）',fee:'超额处理单价',...defs};
+const monthFields=['month0','month1','month2'];
+const keys=['sku','shipMonth',...monthFields,'sizeUnit','massUnit',...rawKeys];
+const labels={actual:'窗口退回件数',shipMonth:'发货月份',month0:'发货月退回件数',month1:'次月退回件数',month2:'第三个月退回件数',credit:'去程返还',purchase:'采购成本/件',freight:'头程成本/件',fba:'FBA配送费/件',avgPrice:'平均客单',qty:'当月发货件数',rate:'窗口退货率',limit:'类目退货阈值',pctS:'可售率',pctU:'不可售率',packL:'包装长',packW:'包装宽',packH:'包装高',gross:'产品重量（含包装）',fee:'超额处理单价',...defs};
 const start={limit:12.8,pctS:82.36,pctU:17.64,sizeUnit:'cm',massUnit:'g'};
 const unitToIn={cm:1/2.54,ft:12,in:1};
 const unitToLb={lb:1,oz:1/16,g:1/453.59237,kg:1000/453.59237};
@@ -457,27 +506,103 @@ function priceByTier({tier:t,weight:pounds,heavy}){
  }
  return cents==null?null:cents/100;
 }
-let byCount=false;
+let byCount=false,monthly=false,exactReturns=null,priorCount=null;
+const inputName=x=>x.monthly?'分月件数':x.byCount?'累计件数':'退货率预估';
+const pacificMonth=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'numeric'});
+function windowFor(value){
+ const empty={months:['发货月','次月','第三个月'],range:'发货当月及随后两个自然月',status:'未选月份 · 预估',closed:false};
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(value||''))return empty;
+ const [year,month]=value.split('-').map(Number);
+ if(year<1900||year>9998)return empty;
+ const start=year*12+month-1,end=start+2;
+ const y=i=>Math.floor(i/12),m=i=>i%12+1;
+ const lastDay=new Date(Date.UTC(y(end),m(end),0)).getUTCDate();
+ const today=pacificMonth.formatToParts(new Date());
+ const part=key=>Number(today.find(p=>p.type===key).value);
+ const now=part('year')*12+part('month')-1;
+ return {
+  months:[start,start+1,end].map(i=>m(i)+'月'),
+  range:year+'年'+month+'月1日 至 '+(y(end)===year?'':y(end)+'年')+m(end)+'月'+lastDay+'日',
+  status:now<start?'尚未开始 · 预估':now<=end?'窗口未结束 · 暂估':'窗口已结束',
+  closed:now>end
+ };
+}
+function renderWindow(x,m){
+ const win=windowFor(x.shipMonth);
+ set('windowText','退货统计窗口 · '+win.range);
+ set('windowStatus',win.status);
+ $('windowStatus').dataset.kind=win.closed?'auto':'conditional';
+ set('windowHelp','只计'+(x.shipMonth?win.months[0]:'同一月份')+'发出的商品在这三个月内的实物退回。请勿直接用当月全部退货数 ÷ 当月发货数。');
+ monthFields.forEach((key,i)=>set('monthName'+i,win.months[i]+'退回'));
+ if(x.monthly)set('monthMode',x.actual==null&&priorCount!=null?'返回原填写':'改填累计件数');
+ set('monthTotal',m.n==null||!x.monthly?'—':qty(m.n)+' 件');
+ set('monthTip',m.n==null?'三个月都需填写，无退货填 0。':'窗口退货率 '+rateOrDash(x.rate)+'（本批退回 ÷ 发货）');
+}
+// Exact decimal fractions prevent a floating-point residue from adding one chargeable unit.
+function percentFraction(p){
+ const [number,exp='0']=String(p).toLowerCase().split('e');
+ const [whole,part='']=number.split('.');
+ return {num:BigInt(whole+part),den:10n**BigInt(part.length+2-Number(exp))};
+}
+function chargeUnits(x,n){
+ const shipped=BigInt(x.qty);
+ const limit=percentFraction(x.limit);
+ const fromCount=x.byCount||x.exactReturns!=null;
+ const rate=fromCount?{num:BigInt(n),den:shipped}:percentFraction(x.rate);
+ const delta=shipped*(rate.num*limit.den-limit.num*rate.den);
+ const divisor=rate.den*limit.den;
+ const allowance=x.qty*x.limit/100;
+ const rawExcess=delta<=0n?0:Number.isFinite(Number(divisor))?Number(delta)/Number(divisor):Math.max(0,n-allowance);
+ const excess=delta<=0n||x.qty<25?0:Number((delta+divisor-1n)/divisor);
+ return {allowance,rawExcess,excess};
+}
 const validReturn=(x)=> x.byCount?x.actual!=null:x.rate!=null;
-const returnsOf=x=>x.qty>0&&validReturn(x)?(x.byCount?x.actual:x.qty*x.rate/100):null;
+const returnsOf=x=>x.qty>0&&validReturn(x)?(x.byCount?x.actual:(x.exactReturns??x.qty*x.rate/100)):null;
 const rateOrDash=v=>v==null?'—':rateText(roundN(v,5));
-function selectInput(mode){
- byCount=!!mode;
+function selectInput(mode,split=false){
+ monthly=!!split;
+ byCount=monthly||!!mode;
+ $('byMonth').hidden=!monthly;
+ $('monthMode').setAttribute('aria-expanded',String(monthly));
+ set('monthMode',monthly?'改填累计件数':'分月填退回件数');
+ $('switchUnit').hidden=monthly;
+ $('actual').readOnly=monthly||preview;
+ for(const id of monthFields){
+  $(id).disabled=!monthly;
+  $(id).setAttribute('aria-required',String(monthly));
+ }
  $('actual').hidden=$('actual').disabled=!byCount;
  $('rate').hidden=$('rate').disabled=byCount;
- set('rateTextLabel',byCount?'退货件数':'当前退货率');
+ set('rateTextLabel',byCount?'窗口退回件数':'窗口退货率');
  $('rateTitle').htmlFor=byCount?'actual':'rate';
  set('switchUnit',byCount?'按比例填':'按件数填');
- set('rateUnit',byCount?'件':'%');set('countCaption',byCount?'实际退回件数':'预计退回件数');
+ set('rateUnit',byCount?'件':'%');set('countCaption',byCount?'窗口累计退回':'窗口预计退回');
 }
 function switchInput(){
  const q=$('qty').valueAsNumber,rate=$('rate').valueAsNumber,a=$('actual').valueAsNumber;
- if(byCount)val('rate',q>0&&a>=0&&a<=q?roundN(100*a/q,10):$('rate').value);
- else {const n=roundN(q*rate/100);val('actual',q>0&&rate>=0&&rate<=100&&Number.isInteger(n)?n:'')}
+ if(byCount){
+  exactReturns=Number.isInteger(a)&&a>=0&&q>0&&a<=q?a:null;
+  val('rate',exactReturns==null?'':roundN(100*a/q,10));
+ }else{
+  const n=exactReturns??roundN(q*rate/100);
+  val('actual',q>0&&rate>=0&&rate<=100&&Number.isInteger(n)?n:'');
+  exactReturns=null;
+ }
  selectInput(!byCount);render();$(byCount?'actual':'rate').focus();
 }
 function read(){
- const x={sku:$('sku').value.trim(),sizeUnit:$('sizeUnit').value,massUnit:$('massUnit').value,converted:{...converted}},errors=[];
+ const x={sku:$('sku').value.trim(),sizeUnit:$('sizeUnit').value,massUnit:$('massUnit').value,converted:{...converted},shipMonth:$('shipMonth').value,monthly,exactReturns},errors=[];
+ const badMonth=!$('shipMonth').validity.valid||!!x.shipMonth&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(x.shipMonth);
+ $('shipMonth').parentNode.classList.toggle('invalid',badMonth);
+ if(badMonth)errors.push('shipMonth');
+ for(const k of monthFields){
+  const el=$(k),bad=monthly&&!el.validity.valid;
+  el.parentNode.classList.toggle('invalid',bad);
+  el.parentNode.classList.toggle('mustFill',monthly&&el.value==='');
+  if(bad)errors.push(k);
+  x[k]=monthly&&!bad&&el.value!==''?el.valueAsNumber:null;
+ }
+ if(monthly)val('actual',monthFields.every(k=>x[k]!=null)?monthFields.reduce((sum,k)=>sum+x[k],0):'');
  for(const k of rawKeys){
   const el=$(fieldId(k)),v=el.value===''?null:el.valueAsNumber;
   const bad=(!el.validity.valid||v!=null&&(!Number.isFinite(v)||v>1e12||packKeys.includes(k)&&v<=0))&&!el.disabled;
@@ -487,7 +612,11 @@ function read(){
  }
  x.byCount=byCount;
  if(byCount){
-  if(x.actual!=null&&x.qty>0&&x.actual>x.qty){errors.push('actual');$('actual').parentNode.classList.add('invalid')}
+  if(x.actual!=null&&x.qty!=null&&x.actual>x.qty){
+   errors.push(monthly?'month0':'actual');
+   $('actual').parentNode.classList.add('invalid');
+   if(monthly)for(const k of monthFields)$(k).parentNode.classList.add('invalid');
+  }
   x.rate=x.actual!=null&&x.qty>0?100*x.actual/x.qty:null;
  }else $('rate').parentNode.classList.toggle('invalid',errors.includes('rate'));
  if(x.fba!=null&&x.credit!=null&&x.credit>x.fba){errors.push('credit');$('credit').parentNode.classList.add('invalid')}
@@ -495,12 +624,12 @@ function read(){
  return {x,errors:[...new Set(errors)]};
 }
 function compute(x){
- const ready=x.qty>0&&x.rate!=null&&x.limit!=null;
+ const ready=Number.isInteger(x.qty)&&x.qty>0&&x.rate!=null&&x.rate>=0&&x.rate<=100&&x.limit!=null&&x.limit>=0&&x.limit<=100&&(!x.byCount||Number.isInteger(x.actual));
  const n=returnsOf(x);
  const validPair=x.pctS!=null&&x.pctU!=null&&Math.abs(x.pctS+x.pctU-100)<1e-7&&Math.min(x.pctS,x.pctU)>=0;
  const s=n!=null&&validPair?n*x.pctS/100:null,u=n!=null&&validPair?n*x.pctU/100:null;
  const waived=x.qty>0&&x.qty<25;
- const excess=ready?(waived?0:roundN(x.qty*Math.max(0,x.rate-x.limit)/100)):null;
+ const {allowance,rawExcess,excess}=ready?chargeUnits(x,n):{allowance:null,rawExcess:null,excess:null};
  const pack=packageInfo(x),auto=priceByTier(pack),price=x.fee??auto;
  const billed=excess===0?0:(excess!=null&&price!=null?excess*price:null);
  const unit=billed==null?null:(n>0?billed/n:0);
@@ -525,7 +654,7 @@ function compute(x){
  const sumS=loss(s,singleS),sumU=loss(u,singleU);
  const total=sumS==null||sumU==null?null:sumS+sumU;
  const divide=by=>total==null||!by?null:total/by;
- return {pack,sales,n,s,u,ready,validPair,waived,excess,auto,price,billed,unit,admin,values,singleS,singleU,sumS,sumU,total,perShip:divide(x.qty),perReturn:divide(n),share:divide(sales)};
+ return {pack,sales,n,s,u,ready,validPair,waived,allowance,rawExcess,excess,auto,price,billed,unit,admin,values,singleS,singleU,sumS,sumU,total,perShip:divide(x.qty),perReturn:divide(n),share:divide(sales)};
 }
 let live=null,toastTimer;
 function toast(msg){set('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000)}
@@ -537,7 +666,7 @@ function flagField(k,status,kind='plain',description=''){
  tag.dataset.kind=kind;
  tag.title=description||status;
  el.setAttribute('aria-required',String(kind==='required'));
- el.setAttribute('aria-describedby',tag.id);
+ el.setAttribute('aria-describedby',tag.id+(['rate','actual','qty'].includes(k)?' windowText windowHelp':''));
  el.closest('.field').classList.toggle('mustFill',kind==='required'&&el.value==='');
 }
 function markRequired(x,errors,readyForExport,m){
@@ -554,7 +683,11 @@ function markRequired(x,errors,readyForExport,m){
  flagField('sku','选填');
  required('平均客单','avgPrice',x.avgPrice);
  required('当月发货件数','qty',x.qty);
- required(byCount?'退货件数':'退货率',rateKey,x[rateKey],'rate');
+ if(monthly){
+  flagField('rate','自动','auto','三个月的实物退回件数之和');
+  const missingMonth=monthFields.find(k=>x[k]==null&&!invalid.has(k));
+  if(missingMonth)add('本批次各月退回件数（无退货填 0）',missingMonth);
+ }else required(byCount?'窗口退回件数':'窗口退货率',rateKey,x[rateKey],'rate');
  $(byCount?'rate':'actual').removeAttribute('aria-required');
  if(x.avgPrice===0)invalid.add('avgPrice');
  const pairEmpty=x.pctS==null||x.pctU==null;
@@ -611,7 +744,7 @@ function render(){
  const lb=v=>v==null?'—':(v<0.0005?'<0.001':fmt(v,3,0))+' lb';
  const {x,errors}=read();
  const ok=!errors.length;
- const explain=k=>packKeys.includes(k)?labels[k]+'须为大于 0 的有效数值。':k==='actual'?'退货件数须为 0 到发货件数之间的整数。':k==='credit'?'去程返还不能为负或超过原单去程费。':k==='qty'?'发货件数须为 1 至 1 亿之间的整数。':k==='rate'?'退货率应在 0 到 100% 之间。':'请核对'+labels[k]+'的取值。';
+ const explain=k=>k==='shipMonth'?'请填写完整的发货年月，或将其留空。':monthFields.includes(k)?'各月退回件数须为非负整数，合计不能超过本批发货件数。':packKeys.includes(k)?labels[k]+'须为大于 0 的有效数值。':k==='actual'?'退货件数须为 0 到发货件数之间的整数。':k==='credit'?'去程返还不能为负或超过原单去程费。':k==='qty'?'发货件数须为 1 至 1 亿之间的整数。':k==='rate'?'退货率应在 0 到 100% 之间。':'请核对'+labels[k]+'的取值。';
  set('optSummary',errors.includes('credit')?'请核对返还金额':x.credit>0?'每退一件返还 '+average(x.credit):'未填写时按 $0 计');
  const m=compute(ok?x:{...x,qty:null,rate:null});
  const show=v=>v==null?'—':average(v);
@@ -620,8 +753,9 @@ function render(){
  live=ok&&m.validPair&&m.total!=null&&m.sales>0&&m.ready?x:null;
  $('save').disabled=$('csv').disabled=!live;
  markRequired(x,errors,live,m);
+ renderWindow(x,m);
  $('portion').style.width=m.validPair?x.pctS+'%':'0%';
- set('splitText',!m.validPair?'请填写 0 到 100 之间的可售率或不可售率。':m.n==null?'可售率和不可售率可手填，修改一项后自动补足到 100%。':(byCount?'实际退回 '+count(m.n)+'（退货率 '+rateOrDash(x.rate)+'），预计可售 ':'预计退回 '+count(m.n)+'，其中可售 ')+count(m.s)+'，不可售 '+count(m.u)+'。');
+ set('splitText',!m.validPair?'请填写 0 到 100 之间的可售率或不可售率。':m.n==null?'可售率和不可售率可手填，修改一项后自动补足到 100%。':(byCount?'本批累计退回 '+count(m.n)+'（窗口退货率 '+rateOrDash(x.rate)+'），预计可售 ':'本批预计退回 '+count(m.n)+'，其中可售 ')+count(m.s)+'，不可售 '+count(m.u)+'。');
  const pack=m.pack;
  set('actualLb',lb(pack.actual));set('dimLb',lb(pack.dim));
  set('tier',pack.name??'—');set('weight',lb(pack.weight));set('basis',pack.basis??'');
@@ -662,8 +796,16 @@ function render(){
  if(m.ready&&m.n>0&&x.avgPrice==null&&m.admin==null&&((m.s&&x.sAdmin==null)||(m.u&&x.uAdmin==null)))notes.push('请填写平均客单，系统会自动计算同期商品销售额和退款管理费。');
  if(m.total<0)notes.push('回款超过支出，负数表示净回收。请核对是否存在重复入账。');
  set('message',notes.join(' '));$('message').hidden=!notes.length;
- let workings='根据单件包装信息自动匹配处理单价，仅对超过类目阈值的退货件数计费。';
- if(m.ready)workings=m.waived?'当月发货不足 25 件，免收超额处理费。':m.excess===0?'退货率 '+rateText(x.rate)+' ≤ 阈值 '+rateText(x.limit)+'，超额处理费为 $0。':'超额 '+rateText(roundN(x.rate-x.limit)).slice(0,-1)+' 个百分点，'+count(m.excess)+' × '+(m.price==null?'待确定单价':average(m.price)+' ＝ '+cash(m.billed))+'。';
+ let workings='按本批发货的三个月累计退回件数计算，超额部分按整件估算。';
+ if(m.ready)workings=m.waived?'本批发货不足 25 件，免收超额处理费。':m.excess===0?'窗口退货率 '+rateText(x.rate)+'，未超过 '+rateText(x.limit)+'，处理费为 $0。':'超过阈值 '+fmt(x.rate-x.limit,5,0)+' 个百分点，'+count(m.excess)+' × '+(m.price==null?'待确定单价':average(m.price)+' ＝ '+cash(m.billed))+'。';
+ $('chargeDetail').hidden=!m.ready||m.waived;
+ if(m.ready&&!m.waived){
+  const detail=v=>fmt(v,8,0);
+  const over=detail(m.rawExcess);
+  set('allowanceText','阈值额度 '+qty(x.qty)+' × '+rateText(x.limit)+' ＝ '+detail(m.allowance)+' 件');
+  set('roundedText',m.excess===0?'未超额 · 计费 0 件':'超出 '+(over==='0'?'不足 0.00000001':over)+' 件，'+(m.rawExcess===m.excess?'按整件计 ':'向上取整计 ')+qty(m.excess)+' 件');
+  set('chargeBasis',inputName(x)+' · 整件估算，以账单为准');
+ }
  if(x.fee!=null)workings+=' 已使用账单单价。';
  else if(m.auto!=null&&!(m.excess>0))workings+=' 匹配单价 '+cash(m.auto)+' / 件。';
  set('workings',workings);
@@ -690,12 +832,12 @@ function list(){
  $('list').hidden=saved.length===0;
  $('rows').innerHTML=saved.map((x,i)=>{
   const m=compute(x);
-  return '<tr><td>'+escapeHTML(x.sku||'未命名')+'</td><td>'+average(x.avgPrice)+'</td><td>'+qty(x.qty)+'</td><td>'+cash(m.sales)+'</td><td>'+qty(m.n)+'</td><td>'+cash(m.sumS)+'</td><td>'+cash(m.sumU)+'</td><td>'+cash(m.total)+'</td><td>'+average(m.perShip)+'</td><td>'+pct(m.share)+'</td><td><button data-get="'+i+'" class="link">载入</button><button data-del="'+i+'" class="link">移除</button></td></tr>';
+  return '<tr><td>'+escapeHTML(x.sku||'未命名')+'</td><td>'+(x.shipMonth||'未指定')+'</td><td>'+inputName(x)+'</td><td>'+average(x.avgPrice)+'</td><td>'+qty(x.qty)+'</td><td>'+cash(m.sales)+'</td><td>'+qty(m.n)+'</td><td>'+qty(m.excess)+'</td><td>'+cash(m.sumS)+'</td><td>'+cash(m.sumU)+'</td><td>'+cash(m.total)+'</td><td>'+average(m.perShip)+'</td><td>'+pct(m.share)+'</td><td><button data-get="'+i+'" class="link">载入</button><button data-del="'+i+'" class="link">移除</button></td></tr>';
  }).join('');
 }
 function exportRow(x){
- const m=compute(x);
- const d={'款号或名称':x.sku||'未命名','平均客单（美元/件）':x.avgPrice,'当月发货件数':x.qty,'同期商品销售额':m.sales,'采购成本/件':x.purchase??'','头程成本/件':x.freight??'','FBA配送费/件':x.fba??'','单件库存成本':m.values.cost??'','当前退货率':rateText(x.rate),'类目退货阈值':rateText(x.limit),'包装长':x.packL??'','包装宽':x.packW??'','包装高':x.packH??'','尺寸单位':x.sizeUnit,'产品重量（含包装）':x.gross??'','重量单位':x.massUnit,'包装实重（lb）':m.pack.actual??'','体积重（lb）':m.pack.dim??'','FBA尺寸分段':m.pack.name??'','计费重量':m.pack.weight??'','单位':m.pack.weight==null?'':'lb','计费依据':m.pack.basis??'','自动匹配单价':m.auto??'','超额处理单价':m.price??'','单价来源':x.fee!=null?'手填':m.auto==null?'未触发':'费率表','退回件数':m.n,'可售率':rateText(x.pctS),'不可售率':rateText(x.pctU),'可售件数':m.s,'不可售件数':m.u,'超额计费件数':m.excess,'超额处理费合计':m.billed,'每件退货分摊处理费':m.unit};
+ const m=compute(x),win=windowFor(x.shipMonth);
+ const d={'款号或名称':x.sku||'未命名','平均客单（美元/件）':x.avgPrice,'当月发货件数':x.qty,'同期商品销售额':m.sales,'采购成本/件':x.purchase??'','头程成本/件':x.freight??'','FBA配送费/件':x.fba??'','单件库存成本':m.values.cost??'','发货月份':x.shipMonth||'未指定','退货统计窗口':win.range,'导出时窗口状态':win.status,'发货当月退回（件）':x.month0??'','次月退回（件）':x.month1??'','第三个月退回（件）':x.month2??'','窗口退货率':rateText(x.rate),'类目退货阈值':rateText(x.limit),'包装长':x.packL??'','包装宽':x.packW??'','包装高':x.packH??'','尺寸单位':x.sizeUnit,'产品重量（含包装）':x.gross??'','重量单位':x.massUnit,'包装实重（lb）':m.pack.actual??'','体积重（lb）':m.pack.dim??'','FBA尺寸分段':m.pack.name??'','计费重量':m.pack.weight??'','单位':m.pack.weight==null?'':'lb','计费依据':m.pack.basis??'','自动匹配单价':m.auto??'','超额处理单价':m.price??'','单价来源':x.fee!=null?'手填':m.auto==null?'未触发':'费率表','退回件数':m.n,'可售率':rateText(x.pctS),'不可售率':rateText(x.pctU),'可售件数':m.s,'不可售件数':m.u,'阈值额度（件）':m.allowance,'取整前超额件数':m.rawExcess,'计费口径':m.waived?'发货不足25件免收':'正超额向上取整估算','超额计费件数':m.excess,'超额处理费合计':m.billed,'每件退货分摊处理费':m.unit};
  d['可售 · 库存成本损失/件']=m.values.sCost;
  d['不可售 · 库存成本损失/件']=m.values.cost??'';
  d['可售 · FBA配送费/件']=m.values.sShip??'';
@@ -704,7 +846,7 @@ function exportRow(x){
   d[defs[k]]=m.values[k];
   if(k.endsWith('Admin'))d[defs[k]+'来源']=x[k]==null?'自动估算':'手填';
  }
- return {...d,'退货输入方式':x.byCount?'实际件数':'退货率','去程返还/退货件':x.credit??0,'退货配送损失合计':m.n*(m.values.sShip??0),'可售单件损失':m.singleS,'退回可售商品损失':m.sumS,'不可售单件损失':m.singleU,'退回不可售商品损失':m.sumU,'SPU退货损失额':m.total,'SPU退货损失额/单个（每发一件）':m.perShip,'每退一件平均损失':m.perReturn??'','SPU退货损失率':pct(m.share)};
+ return {...d,'退货输入方式':inputName(x),'去程返还/退货件':x.credit??0,'退货配送损失合计':m.n*(m.values.sShip??0),'可售单件损失':m.singleS,'退回可售商品损失':m.sumS,'不可售单件损失':m.singleU,'退回不可售商品损失':m.sumU,'SPU退货损失额':m.total,'SPU退货损失额/单个（每发一件）':m.perShip,'每退一件平均损失':m.perReturn??'','SPU退货损失率':pct(m.share)};
 }
 function csv(data){
  const d=data.map(exportRow);
@@ -714,7 +856,9 @@ function csv(data){
 }
 
 function load(x){
- selectInput(x.byCount);$('shipOptions').open=!!x.credit;
+ exactReturns=x.exactReturns??null;
+ priorCount=x.priorCount??null;
+ selectInput(x.byCount,x.monthly);$('shipOptions').open=!!x.credit;
  converted={...x.converted};
  for(const k of keys)val(fieldId(k),x[k]);
  for(const id of ['sizeUnit','massUnit'])$(id).dataset.previous=$(id).value;
@@ -726,7 +870,7 @@ function load(x){
  render()
 }
 // 单款样例仅用于演示。示例预览、正在填写的记录和已暂存的记录分开管理。
-const sample=Object.freeze({...start,sku:'DEMO-001',avgPrice:14.99,qty:1000,rate:15,purchase:3.20,freight:0.80,fba:4.50,packL:30,packW:20,packH:3.5,gross:400});
+const sample=Object.freeze({...start,shipMonth:'2026-06',sku:'DEMO-001',avgPrice:14.99,qty:1000,rate:15,purchase:3.20,freight:0.80,fba:4.50,packL:30,packW:20,packH:3.5,gross:400});
 let preview=false,draft=null;
 const panelIds=['sAdjust','uAdjust','shipOptions','billOptions','rules','guide'];
 function sampleMode(flag){
@@ -742,11 +886,11 @@ function sampleMode(flag){
  $('backEntry').hidden=!flag||!draft;
  set('csv',flag?'导出示例 CSV':'导出 CSV');
  set('sampleName',flag?'填写示例 · DEMO-001':'填写我的款式');
- set('sampleTip',flag?'按 1,000 件发货、15% 退货率试算，预计退回 150 件，其中 22 件超过处理费阈值。':'可随时查看 DEMO-001 的填写示例，返回后保留本次输入。');
+ set('sampleTip',flag?'6 月发货 1,000 件，6 至 8 月预计退回其中 150 件，超额计费 22 件。':'可随时查看 DEMO-001 的填写示例，返回后保留本次输入。');
 }
 function showSample(withDraft){
  if(withDraft){
-  draft={data:{...Object.fromEntries(keys.map(k=>[k,$(fieldId(k)).value])),converted:{...converted}},byCount,panels:panelIds.map(k=>$(k).open)};
+  draft={data:{...Object.fromEntries(keys.map(k=>[k,$(fieldId(k)).value])),converted:{...converted},monthly,exactReturns,priorCount},byCount,panels:panelIds.map(k=>$(k).open)};
  }else draft=null;
  load(sample);
  for(const k of panelIds)$(k).open=false;
@@ -764,6 +908,25 @@ $('backEntry').onclick=()=>{if(draft)editEntry({...draft.data,byCount:draft.byCo
 $('blankEntry').onclick=()=>editEntry(start);
 $('useSample').onclick=()=>{editEntry({...sample,sku:'DEMO-001（示例）'});$('sku').select();toast('示例已转为可编辑，请按实际情况修改款号和各项数据。')};
 
+$('shipMonth').oninput=render;
+for(const k of monthFields)$(k).oninput=render;
+$('monthMode').onclick=()=>{
+ if(!monthly){
+  priorCount={byCount,actual:$('actual').value,qty:$('qty').value,exactReturns};
+  exactReturns=null;
+  selectInput(true,true);
+ }else{
+  const restore=$('actual').value===''&&priorCount;
+  if(restore){
+   val('actual',priorCount.actual);
+   if(priorCount.qty===$('qty').value)exactReturns=priorCount.exactReturns;
+  }
+  selectInput(restore?priorCount.byCount:true);
+  priorCount=null;
+ }
+ render();
+ $(monthly?'month0':byCount?'actual':'rate').focus({preventScroll:true});
+};
 $('switchUnit').onclick=switchInput;
 $('save').onclick=()=>{if(live&&!preview){saved.push({...live});list();toast('本页已暂存 '+saved.length+' 条测算，可在下方载入或批量导出。刷新前请导出。')}};
 $('csv').onclick=()=>{if(live)csv([preview?{...live,sku:'DEMO-001（填写示例）'}:live])};$('csvAll').onclick=()=>{if(saved.length)csv(saved)};
@@ -776,6 +939,7 @@ $('reset').onclick=()=>{load(start);$('avgPrice').focus()};
 $('defaultPair').onclick=()=>{val('pctS',start.pctS);val('pctU',start.pctU);render()};
 $('help').onclick=()=>{$('rules').open=true;$('rules').scrollIntoView({behavior:'smooth',block:'center'})};
 for(const k of rawKeys)$(fieldId(k)).oninput=()=>{
+ if(['qty','rate','actual'].includes(k))exactReturns=null;
  if(k==='pctS'||k==='pctU')return pair(k);
  if(packKeys.includes(k))delete converted[k];
  render();
