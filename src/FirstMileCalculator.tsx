@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   Boxes,
   Check,
-  ClipboardCheck,
   Copy,
   Download,
   ExternalLink,
@@ -17,7 +16,6 @@ import {
   RotateCcw,
   Scale,
   Search,
-  Send,
   Ship,
   Trash2,
   Truck,
@@ -42,19 +40,6 @@ import {
   type UsWarehouseRegion,
 } from "./lib/amazonWarehouses";
 import { numberInputValue } from "./lib/input";
-
-export interface FirstMileTransfer {
-  id: number;
-  sourceSku: string;
-  currency: string;
-  logisticsCostPerUnit: number;
-  importTaxPerUnit: number;
-  totalLandedCostPerUnit: number;
-}
-
-interface FirstMileCalculatorProps {
-  onTransferToProfit: (transfer: FirstMileTransfer) => void;
-}
 
 const FEE_CATEGORY_LABELS: Record<FeeCategory, string> = {
   origin: "起运地",
@@ -197,10 +182,9 @@ async function exportWorkbook(input: FirstMileInput, result: FirstMileResult, wa
   XLSX.writeFile(workbook, "First_Mile_Cost.xlsx");
 }
 
-function FirstMileCalculator({ onTransferToProfit }: FirstMileCalculatorProps) {
+function FirstMileCalculator() {
   const [input, setInput] = useState<FirstMileInput>(() => createDefaultInput());
   const [copied, setCopied] = useState(false);
-  const [transferred, setTransferred] = useState(false);
   const [warehouseQuery, setWarehouseQuery] = useState("");
   const [warehouseMenuOpen, setWarehouseMenuOpen] = useState(false);
   const [warehouseRegionFilter, setWarehouseRegionFilter] = useState<"all" | UsWarehouseRegion>("all");
@@ -291,19 +275,6 @@ function FirstMileCalculator({ onTransferToProfit }: FirstMileCalculatorProps) {
     window.setTimeout(() => setCopied(false), 1600);
   };
 
-  const transferToProfit = () => {
-    onTransferToProfit({
-      id: Date.now(),
-      sourceSku: input.sku,
-      currency: destination.currency,
-      logisticsCostPerUnit: result.unitLogisticsCostBeforeImportTaxes / Math.max(1e-9, input.exchangeRateCnyPerCurrency),
-      importTaxPerUnit: result.unitImportTax / Math.max(1e-9, input.exchangeRateCnyPerCurrency),
-      totalLandedCostPerUnit: result.unitFirstMileCostSalesCurrency,
-    });
-    setTransferred(true);
-    window.setTimeout(() => setTransferred(false), 1800);
-  };
-
   const field = (label: string, key: keyof FirstMileInput, suffix?: string, step = 0.01) => (
     <label className="fm-field"><span>{label}</span><div><input type="number" min="0" step={step} value={numberInputValue(input[key] as number)} onChange={(event) => updateNumber(key, event.target.value)} />{suffix && <em>{suffix}</em>}</div></label>
   );
@@ -362,9 +333,8 @@ function FirstMileCalculator({ onTransferToProfit }: FirstMileCalculatorProps) {
             </article>
 
             <article className="fm-card fm-cost-summary">
-              <div className="fm-section-heading"><WalletCards size={18} /><div><h2>最终成本汇总</h2><p>整票、单件及利润系统回填口径</p></div></div>
+              <div className="fm-section-heading"><WalletCards size={18} /><div><h2>最终成本汇总</h2><p>整票及单件头程成本</p></div></div>
               <div className="fm-cost-grid"><div><span>运输费用</span><b>¥{money(result.freightCost)}</b></div><div><span>非税附加费用</span><b>¥{money(result.nonTaxAdditionalFees)}</b></div><div><span>关税 / VAT</span><b>¥{money(result.importTaxes)}</b></div><div className="total"><span>头程总费用</span><b>¥{money(result.totalFirstMileCost)}</b></div><div><span>单件不含税物流</span><b>¥{money(result.unitLogisticsCostBeforeImportTaxes)}</b></div><div><span>单件关税 VAT</span><b>¥{money(result.unitImportTax)}</b></div><div className="total"><span>单件落地头程</span><b>¥{money(result.unitFirstMileCostCny)}</b></div><div><span>运输天数</span><b>{result.transitDays === null ? "—" : `${result.transitDays} 天`}</b></div><div><span>装箱空间利用率</span><b>{percent(result.cartonSpaceUtilization)}</b></div><div><span>头程占售价</span><b>{percent(result.firstMileShareOfSalePrice)}</b></div></div>
-              <div className="fm-profit-link"><div><ClipboardCheck size={18} /><span><b>利润系统联动</b><small>回填 {destination.currency}：非税头程 {destination.symbol}{money(result.unitLogisticsCostBeforeImportTaxes / Math.max(input.exchangeRateCnyPerCurrency, 1e-9))} + 关税/VAT {destination.symbol}{money(result.unitImportTax / Math.max(input.exchangeRateCnyPerCurrency, 1e-9))}</small></span></div><button type="button" onClick={transferToProfit}>{transferred ? <Check size={15} /> : <Send size={15} />}{transferred ? "已写入利润测算" : "写入利润测算器"}</button></div>
             </article>
 
             <div className="warning-list fm-warnings">{result.warnings.map((warning) => <p key={warning}><AlertTriangle size={14} />{warning}</p>)}</div>
