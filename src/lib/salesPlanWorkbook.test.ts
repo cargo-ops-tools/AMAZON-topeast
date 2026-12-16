@@ -19,8 +19,7 @@ const assumptions: SalesPlanAssumptions = {
   fbaFeePerUnit: 5,
   firstMileCostPerUnit: 1,
   referralFeeRate: 0.15,
-  returnRate: 0.1,
-  averageReturnLoss: 4,
+  expectedRefundLossPerUnit: 0.4,
   otherVariableCostRate: 0.037,
 };
 
@@ -96,11 +95,12 @@ describe("sales promotion plan formula workbook", () => {
     const fixedSheet = workbook.Sheets[SALES_PLAN_ASSUMPTIONS_SHEET_NAME];
     const planSheet = workbook.Sheets[SALES_PLAN_SHEET_NAME];
 
-    expect(formula(fixedSheet, "B16")).toBe("B6*B11");
-    expect(formula(fixedSheet, "B17")).toBe("B12*B13");
-    expect(formula(fixedSheet, "B18")).toBe("B6*B14");
-    expect(formula(fixedSheet, "B19")).toContain("B6<=0");
-    expect(formula(fixedSheet, "B19")).toContain("B6-B7-B10-B9-B16-B8-B17-B18");
+    expect(fixedSheet.B12?.v).toBe(0.4);
+    expect(formula(fixedSheet, "B12")).toBe("");
+    expect(formula(fixedSheet, "B15")).toBe("B6*B11");
+    expect(formula(fixedSheet, "B16")).toBe("B6*B13");
+    expect(formula(fixedSheet, "B17")).toContain("B6<=0");
+    expect(formula(fixedSheet, "B17")).toContain("B6-B7-B10-B9-B15-B8-B12-B16");
 
     expect(formula(planSheet, "F2")).toContain("'固定参数与公式'!$B$6");
     expect(formula(planSheet, "F2")).toContain("$X2");
@@ -122,7 +122,7 @@ describe("sales promotion plan formula workbook", () => {
     const planSheet = workbook.Sheets[SALES_PLAN_SHEET_NAME];
     expect(planSheet.L2?.v).toBe("");
     expect(planSheet.L2?.z).toBe('0.0"%"');
-    expect(formula(planSheet, "M2")).toBe('IF($L2="",\'固定参数与公式\'!$B$14,$L2/100)');
+    expect(formula(planSheet, "M2")).toBe('IF($L2="",\'固定参数与公式\'!$B$13,$L2/100)');
     expect(planSheet.L3?.v).toBe(0);
     expect(planSheet.M3?.v).toBe(0);
     expect(planSheet.L4?.v).toBe(5);
@@ -147,9 +147,9 @@ describe("sales promotion plan formula workbook", () => {
     const reopened = XLSX.read(bytes, { type: "array", cellFormula: true, cellNF: true });
     const fixedSheet = reopened.Sheets[SALES_PLAN_ASSUMPTIONS_SHEET_NAME];
     const planSheet = reopened.Sheets[SALES_PLAN_SHEET_NAME];
-    expect(formula(fixedSheet, "B19")).toContain("B6-B7-B10-B9-B16-B8-B17-B18");
+    expect(formula(fixedSheet, "B17")).toContain("B6-B7-B10-B9-B15-B8-B12-B16");
     expect(formula(planSheet, "F2")).toContain("'固定参数与公式'!$B$6");
-    expect(formula(planSheet, "M2")).toContain("'固定参数与公式'!$B$14");
+    expect(formula(planSheet, "M2")).toContain("'固定参数与公式'!$B$13");
     expect(formula(planSheet, "AC4")).toContain("$R4");
 
     const formulaCells = Object.values(planSheet).filter((cell): cell is XLSX.CellObject => Boolean(cell && typeof cell === "object" && "f" in cell));
@@ -196,9 +196,9 @@ describe("sales promotion plan formula workbook", () => {
     const invalidReopened = XLSX.read(invalidBytes, { type: "array", cellFormula: true });
     const invalidFixed = invalidReopened.Sheets[SALES_PLAN_ASSUMPTIONS_SHEET_NAME];
     const invalidPlan = invalidReopened.Sheets[SALES_PLAN_SHEET_NAME];
-    expect(invalidFixed.B19?.v).toBe("");
-    expect(formula(invalidFixed, "B19")).toContain("B6<=0");
-    expect(formula(invalidFixed, "B19")).toContain("B6-B7-B10-B9-B16-B8-B17-B18");
+    expect(invalidFixed.B17?.v).toBe("");
+    expect(formula(invalidFixed, "B17")).toContain("B6<=0");
+    expect(formula(invalidFixed, "B17")).toContain("B6-B7-B10-B9-B15-B8-B12-B16");
     expect(invalidPlan.F2?.v).toBe("");
     expect(formula(invalidPlan, "F2")).toContain("'固定参数与公式'!$B$6");
   });

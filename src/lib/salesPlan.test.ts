@@ -20,8 +20,7 @@ const assumptions: SalesPlanAssumptions = {
   fbaFeePerUnit: 5,
   firstMileCostPerUnit: 1,
   referralFeeRate: 0.15,
-  returnRate: 0.1,
-  averageReturnLoss: 4,
+  expectedRefundLossPerUnit: 0.4,
   otherVariableCostRate: 0.037,
 };
 

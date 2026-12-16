@@ -10,8 +10,7 @@ export interface SalesPlanAssumptions {
   fbaFeePerUnit: number;
   firstMileCostPerUnit: number;
   referralFeeRate: number;
-  returnRate: number;
-  averageReturnLoss: number;
+  expectedRefundLossPerUnit: number;
   otherVariableCostRate: number;
 }
 
@@ -92,8 +91,7 @@ export const DEFAULT_SALES_PLAN_ASSUMPTIONS: SalesPlanAssumptions = {
   fbaFeePerUnit: 5.52,
   firstMileCostPerUnit: 0.61,
   referralFeeRate: 0.15,
-  returnRate: 0.08,
-  averageReturnLoss: 10,
+  expectedRefundLossPerUnit: 0.8,
   otherVariableCostRate: 0.037,
 };
 
@@ -169,11 +167,10 @@ function inRateRange(value: number): boolean {
 }
 
 function assumptionsAreValid(assumptions: SalesPlanAssumptions): boolean {
-  const amounts = [assumptions.actualSellingPrice, assumptions.productCostPerUnit, assumptions.storageCostPerUnit, assumptions.fbaFeePerUnit, assumptions.firstMileCostPerUnit, assumptions.averageReturnLoss];
+  const amounts = [assumptions.actualSellingPrice, assumptions.productCostPerUnit, assumptions.storageCostPerUnit, assumptions.fbaFeePerUnit, assumptions.firstMileCostPerUnit, assumptions.expectedRefundLossPerUnit];
   return assumptions.actualSellingPrice > 0
     && amounts.every((value) => Number.isFinite(value) && value >= 0)
     && inRateRange(assumptions.referralFeeRate)
-    && inRateRange(assumptions.returnRate)
     && inRateRange(assumptions.otherVariableCostRate);
 }
 
@@ -186,7 +183,7 @@ export function calculateBreakEvenCpo(assumptions: SalesPlanAssumptions): number
     - assumptions.fbaFeePerUnit
     - sellingPrice * assumptions.referralFeeRate
     - assumptions.storageCostPerUnit
-    - assumptions.returnRate * assumptions.averageReturnLoss
+    - assumptions.expectedRefundLossPerUnit
     - sellingPrice * assumptions.otherVariableCostRate;
 }
 
@@ -198,7 +195,7 @@ export function calculateSalesPlan(assumptions: SalesPlanAssumptions, inputs: Sa
   const validAssumptions = assumptionsAreValid(assumptions);
   const sellingPrice = nonNegative(assumptions.actualSellingPrice);
   const referralFeePerUnit = sellingPrice * nonNegative(assumptions.referralFeeRate);
-  const expectedRefundLossPerUnit = nonNegative(assumptions.returnRate) * nonNegative(assumptions.averageReturnLoss);
+  const expectedRefundLossPerUnit = nonNegative(assumptions.expectedRefundLossPerUnit);
   const defaultOtherVariableCostRate = nonNegative(assumptions.otherVariableCostRate);
   const breakEvenCpo = calculateBreakEvenCpo(assumptions);
   const monthCounts = inputs.reduce<Map<string, number>>((counts, input) => {

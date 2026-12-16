@@ -31,7 +31,7 @@ export const SALES_PLAN_EXPORT_HEADERS = [
   "仓储季节系数",
   "仓储费当月总额（测算）",
   "Amazon佣金当月总额（测算）",
-  "预计退款损失当月总额（测算）",
+  "预计退货损失当月总额（测算）",
   "月度推广费用",
   "月利润",
   "利润率",
@@ -46,14 +46,12 @@ export const SALES_PLAN_FIXED_CELLS = {
   fbaFeePerUnit: "B9",
   firstMileCostPerUnit: "B10",
   referralFeeRate: "B11",
-  returnRate: "B12",
-  averageReturnLoss: "B13",
-  otherVariableCostRate: "B14",
-  peakStorageMultiplier: "B15",
-  referralFeePerUnit: "B16",
-  expectedRefundLossPerUnit: "B17",
-  otherVariableCostPerUnit: "B18",
-  breakEvenCpo: "B19",
+  expectedRefundLossPerUnit: "B12",
+  otherVariableCostRate: "B13",
+  peakStorageMultiplier: "B14",
+  referralFeePerUnit: "B15",
+  otherVariableCostPerUnit: "B16",
+  breakEvenCpo: "B17",
 } as const;
 
 type XlsxModule = typeof import("xlsx");
@@ -95,7 +93,6 @@ function fixedReference(address: string): string {
 
 function buildAssumptionsSheet(XLSX: XlsxModule, assumptions: SalesPlanAssumptions): WorkSheet {
   const amazonCommissionPerUnit = assumptions.actualSellingPrice * assumptions.referralFeeRate;
-  const expectedRefundLossPerUnit = assumptions.returnRate * assumptions.averageReturnLoss;
   const otherVariableCostPerUnit = assumptions.actualSellingPrice * assumptions.otherVariableCostRate;
   const result = calculateSalesPlan(assumptions, []);
   const rows: ExportCell[][] = [
@@ -110,23 +107,21 @@ function buildAssumptionsSheet(XLSX: XlsxModule, assumptions: SalesPlanAssumptio
     ["FBA配送费/件", assumptions.fbaFeePerUnit, "输入", "每件"],
     ["头程成本/件", assumptions.firstMileCostPerUnit, "输入", "每件"],
     ["Referral Fee率", assumptions.referralFeeRate, "输入", "按实际成交价计提"],
-    ["预计退货率", assumptions.returnRate, "输入", ""],
-    ["每退货件平均净损失", assumptions.averageReturnLoss, "输入", "每件退货"],
+    ["预计退货损失/件", assumptions.expectedRefundLossPerUnit, "输入", "直接填写退货损失测算得出的单件期望损失"],
     ["默认其他单件变动成本率", assumptions.otherVariableCostRate, "输入", "Coupon、秒杀、VINE、站外推广及其他"],
     ["旺季仓储系数", 3.08, "规则", "10—12月使用；1—9月为1"],
     ["Amazon佣金/件", formulaNumber("B6*B11", amazonCommissionPerUnit), "公式", "实际成交价 × Referral Fee率"],
-    ["预计退货损失/件", formulaNumber("B12*B13", expectedRefundLossPerUnit), "公式", "退货率 × 每退货件平均净损失"],
-    ["其他单件变动成本/件", formulaNumber("B6*B14", otherVariableCostPerUnit), "公式", "实际成交价 × 默认其他单件变动成本率"],
-    ["淡季Break-even CPO/CPA", formulaNumber('IF(OR(B6<=0,B7<0,B8<0,B9<0,B10<0,B11<0,B11>1,B12<0,B12>1,B13<0,B14<0,B14>1),"",B6-B7-B10-B9-B16-B8-B17-B18)', result.summary.breakEvenCpo), "公式", "实际成交价减全部淡季单件成本；参数无效时留空"],
+    ["其他单件变动成本/件", formulaNumber("B6*B13", otherVariableCostPerUnit), "公式", "实际成交价 × 默认其他单件变动成本率"],
+    ["淡季Break-even CPO/CPA", formulaNumber('IF(OR(B6<=0,B7<0,B8<0,B9<0,B10<0,B11<0,B11>1,B12<0,B13<0,B13>1),"",B6-B7-B10-B9-B15-B8-B12-B16)', result.summary.breakEvenCpo), "公式", "实际成交价减全部淡季单件成本；参数无效时留空"],
     ["公式口径", "实际成交价－采购－头程－FBA－Amazon佣金－仓储－预计退货损失－其他单件变动成本", "说明", "当月Break-even会再应用当月仓储系数和当月生效费率"],
     ["月度覆盖率填写", "在销售推广计划L列填3.7表示3.7%；填0表示0%；留空使用默认费率", "说明", "不要输入小数0.037或带百分号的3.7%"],
   ];
 
   const sheet = XLSX.utils.aoa_to_sheet(rows);
   sheet["!cols"] = [{ wch: 28 }, { wch: 48 }, { wch: 12 }, { wch: 56 }];
-  setNumberFormat(sheet, ["B6", "B7", "B8", "B9", "B10", "B13", "B16", "B17", "B18", "B19"], MONEY_FORMAT);
-  setNumberFormat(sheet, ["B11", "B12", "B14"], RATE_FORMAT);
-  setNumberFormat(sheet, ["B15"], "0.00");
+  setNumberFormat(sheet, ["B6", "B7", "B8", "B9", "B10", "B12", "B15", "B16", "B17"], MONEY_FORMAT);
+  setNumberFormat(sheet, ["B11", "B13"], RATE_FORMAT);
+  setNumberFormat(sheet, ["B14"], "0.00");
   return sheet;
 }
 
@@ -140,12 +135,10 @@ function buildPlanSheet(XLSX: XlsxModule, assumptions: SalesPlanAssumptions, inp
   const defaultOtherRate = fixedReference(SALES_PLAN_FIXED_CELLS.otherVariableCostRate);
   const peakStorageMultiplier = fixedReference(SALES_PLAN_FIXED_CELLS.peakStorageMultiplier);
   const referralFeeRate = fixedReference(SALES_PLAN_FIXED_CELLS.referralFeeRate);
-  const returnRate = fixedReference(SALES_PLAN_FIXED_CELLS.returnRate);
-  const averageReturnLoss = fixedReference(SALES_PLAN_FIXED_CELLS.averageReturnLoss);
   const referralFeePerUnit = fixedReference(SALES_PLAN_FIXED_CELLS.referralFeePerUnit);
   const expectedRefundLossPerUnit = fixedReference(SALES_PLAN_FIXED_CELLS.expectedRefundLossPerUnit);
   const lastDataRow = Math.max(2, result.months.length + 1);
-  const fixedInvalidFormula = `OR(${price}<=0,${productCost}<0,${storageCost}<0,${fbaCost}<0,${firstMileCost}<0,${referralFeeRate}<0,${referralFeeRate}>1,${returnRate}<0,${returnRate}>1,${averageReturnLoss}<0,${defaultOtherRate}<0,${defaultOtherRate}>1)`;
+  const fixedInvalidFormula = `OR(${price}<=0,${productCost}<0,${storageCost}<0,${fbaCost}<0,${firstMileCost}<0,${referralFeeRate}<0,${referralFeeRate}>1,${expectedRefundLossPerUnit}<0,${defaultOtherRate}<0,${defaultOtherRate}>1)`;
 
   const rows: ExportCell[][] = result.months.map((month, index) => {
     const row = index + 2;
