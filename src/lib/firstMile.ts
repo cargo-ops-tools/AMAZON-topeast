@@ -182,7 +182,7 @@ export function calculateFirstMile(input: FirstMileInput): FirstMileResult {
   if (cartonVolumeCm3 === 0) warnings.push("外箱尺寸不完整，当前总体积与体积重无效。");
   if (grossWeightKg === 0) warnings.push("单箱毛重或箱数为 0，当前实际毛重无效。");
   if (appliedRate === 0) warnings.push(`当前${mode.basis === "weight" ? "每公斤" : "每立方"}报价为 0，请填写承运商实际报价。`);
-  if (exchangeRate === 0) warnings.push("汇率为 0，无法换算利润测算器使用的销售币种成本。");
+  if (exchangeRate === 0) warnings.push("汇率为 0，无法换算销售币种成本。");
   if (expectedCartonCount > 0 && cartonCount !== expectedCartonCount) warnings.push(`按总件数与装箱数应为 ${expectedCartonCount} 箱，当前填写 ${cartonCount} 箱。`);
   if (cartonCapacityUnits < totalUnits) warnings.push(`当前 ${cartonCount} 箱最多装 ${cartonCapacityUnits} 件，少于计划发货 ${totalUnits} 件。`);
   if (grossWeightKg > 0 && grossWeightKg < netProductWeightKg) warnings.push("整票毛重低于产品净重，请检查单件重量、箱数或单箱毛重。");

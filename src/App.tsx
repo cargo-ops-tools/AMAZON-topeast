@@ -6,7 +6,7 @@ import {
   CalendarRange,
   ChevronRight,
   Clock3,
-  CircleDollarSign,
+  MousePointerClick,
   PackageCheck,
   PackageMinus,
   Star,
@@ -15,11 +15,11 @@ import {
 } from "lucide-react";
 import AdvertisingEstimator from "./AdvertisingEstimator";
 import CargoDeclarationCalculator from "./CargoDeclarationCalculator";
+import DailyAdsCalculator from "./DailyAdsCalculator";
 import FbaProfitCalculator from "./FbaProfitCalculator";
 import HourlyAdsAnalysis from "./HourlyAdsAnalysis";
 import InventoryCostSimulator from "./InventoryCostSimulator";
 import ProfitDecisionDesk from "./ProfitDecisionDesk";
-import ProfitSimulator from "./ProfitSimulator";
 import ReturnLossCalculator from "./ReturnLossCalculator";
 import ReviewScoreCalculator from "./ReviewScoreCalculator";
 import SalesPromotionPlanPage from "./SalesPromotionPlanPage";
@@ -27,7 +27,7 @@ import SalesPromotionPlanPage from "./SalesPromotionPlanPage";
 const MODULE_IDS = [
   "fba",
   "inventory",
-  "profit",
+  "daily-ads",
   "sales-plan",
   "review-score",
   "simulation",
@@ -40,6 +40,7 @@ const MODULE_IDS = [
 type ModuleId = (typeof MODULE_IDS)[number];
 
 const LEGACY_MODULE_REDIRECTS: Record<string, ModuleId> = {
+  profit: "daily-ads",
   packing: "fba",
   "first-mile": "fba",
   "product-images": "inventory",
@@ -119,9 +120,9 @@ function App() {
             <span><b>库存成本推演</b><small>仓储、移除与清货</small></span>
             <ChevronRight size={16} />
           </button>
-          <button className={`nav-item ${activeModule === "profit" ? "active" : ""}`} type="button" aria-current={activeModule === "profit" ? "page" : undefined} onClick={() => selectModule("profit")}>
-            <CircleDollarSign size={18} />
-            <span><b>利润测算器</b><small>运营利润、广告与决策</small></span>
+          <button className={`nav-item ${activeModule === "daily-ads" ? "active" : ""}`} type="button" aria-current={activeModule === "daily-ads" ? "page" : undefined} onClick={() => selectModule("daily-ads")}>
+            <MousePointerClick size={18} />
+            <span><b>日销广告测算</b><small>日销、广告预算与订单毛利</small></span>
             <ChevronRight size={16} />
           </button>
           <button className={`nav-item ${activeModule === "sales-plan" ? "active" : ""}`} type="button" aria-current={activeModule === "sales-plan" ? "page" : undefined} onClick={() => selectModule("sales-plan")}>
@@ -169,7 +170,7 @@ function App() {
 
       <div className="module-screen" hidden={activeModule !== "fba"}><FbaProfitCalculator /></div>
       <div className="module-screen" hidden={activeModule !== "inventory"}><InventoryCostSimulator /></div>
-      <div className="module-screen" hidden={activeModule !== "profit"}><ProfitSimulator /></div>
+      <DailyAdsCalculator active={activeModule === "daily-ads"} />
       <div className="module-screen" hidden={activeModule !== "sales-plan"}><SalesPromotionPlanPage /></div>
       <div className="module-screen" hidden={activeModule !== "review-score"}><ReviewScoreCalculator /></div>
       <div className="module-screen" hidden={activeModule !== "simulation"}><ProfitDecisionDesk /></div>

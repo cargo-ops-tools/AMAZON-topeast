@@ -107,7 +107,7 @@ const DEFAULT_DAILY_UNITS = [10, 12, 15, 18, 20, 22, 25, 25, 28, 30, 30, 32];
 const DEFAULT_NATURAL_SHARES = [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];
 const DEFAULT_CPOS = [14, 13.5, 13, 12.5, 12, 11.5, 11, 10.8, 10.5, 10.2, 10, 9.8];
 const DEFAULT_CPCS = [0.7, 0.68, 0.65, 0.62, 0.6, 0.58, 0.56, 0.55, 0.54, 0.53, 0.52, 0.5];
-const PEAK_STORAGE_MULTIPLIER = 3.08;
+export const PEAK_STORAGE_MULTIPLIER = 3.08;
 
 function parseMonth(month: string): { year: number; monthIndex: number } | null {
   const match = /^(\d{4})-(\d{2})$/.exec(month);

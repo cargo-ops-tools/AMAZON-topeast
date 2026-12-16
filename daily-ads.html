@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日销广告测算 · 多方案对比</title>
+<style>
+:root{--ink:#17201d;--sub:#556a61;--night:#20362d;--sea:#006d62;--rule:#d9dfdb;--soft:#f0f5f2;--mint:#e4f4ee;--gold:#fffae6;--line:#e6d39b;--blue:#174c76;--red:#ad3526;--amber:#8c510d}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:18px}
+body{display:flow-root;margin:0;color:var(--ink);background:#f3f5f2;font:1rem/1.55 "Microsoft YaHei UI","PingFang SC",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,.wrap{width:min(1550px,96%);margin:auto}header{background:var(--night);border-top:4px solid #d9a441;color:white;padding:18px 0}
+h1,h2,h3,p{margin:0}h1{font-size:1.66rem;line-height:1.3;letter-spacing:.03em}h2{font-size:1.22rem}h3{font-size:1rem;margin-bottom:8px}header p{font-size:.8rem;color:#bde3db;margin-bottom:3px;letter-spacing:1.2px}
+.flex,.sectiontop,.tools,header .wrap,.line,.pick,.inputs{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header .wrap,.line,.sectiontop{justify-content:space-between}
+section,footer{margin-top:15px}section{background:white;border:1px solid var(--rule);border-radius:12px;padding:18px 22px}a{color:var(--sea);text-underline-offset:4px}
+label,button,input,select,summary,table{font-family:inherit;font-size:.875rem}button,input,select{font-weight:600;border-radius:6px;line-height:1.4}
+button,select,summary,input[type=checkbox]{cursor:pointer}button{white-space:nowrap;padding:7px 12px;background:#fff;color:var(--ink);border:1px solid #bfd0d9}
+button:hover{border-color:var(--sea);background:#eef8f5}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--sea);border-color:var(--sea);color:white}header button{background:#2d463b;color:white;border-color:#637f71}header button:hover{background:#395448}header button.primary{background:#f0c268;color:#16211d;border:1px solid #f0c268}button.primary:hover{filter:brightness(1.1)}
+input:not([type=checkbox]),select{background:var(--gold);border:1px solid var(--line);color:var(--blue);height:36px;padding:5px 9px;min-width:0;width:100%;font-size:.96rem;outline-color:#168d83}
+input[type=number]{appearance:textfield}input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;margin:0}
+input[aria-invalid=true],input:not([type=checkbox]):invalid{border-color:var(--red);background:#fff1ed}input[type=checkbox]{width:17px;height:17px;margin:0;vertical-align:-3px;accent-color:var(--sea)}select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#315460 50%),linear-gradient(135deg,#315460 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:27px}
+.grid,.kpis,.side,.stats{display:grid;gap:11px 15px;margin-top:12px}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.grid label,.field{display:flex;flex-direction:column;justify-content:flex-end;color:var(--sub);gap:3px;min-width:0;font-size:.875rem}
+.grid output{font-size:1rem;color:var(--ink);font-weight:650;padding:5px 10px;background:var(--soft);border:1px solid transparent;border-radius:6px;height:36px;overflow:auto;white-space:nowrap}
+.grid output.positive{color:var(--sea);background:var(--mint)}.inputs label{display:flex;align-items:center;gap:6px;color:var(--sub)}.inputs label input,.inputs label select{width:128px;height:33px;font-size:.875rem}.inputs label select{width:84px}.inputs #month{width:148px}
+.legend,.hint,footer,.caption{font-size:.82rem;color:var(--sub)}.hint{margin-top:9px}.legend{display:flex;align-items:center;gap:12px}.legend i{display:inline-block;height:12px;width:14px;background:var(--gold);border:1px solid var(--line);margin-right:4px;border-radius:3px;vertical-align:-1px}.legend .gray{background:var(--soft);border-color:var(--rule)}.tag{display:inline-block;color:var(--sea);background:var(--mint);font-size:.8rem;border-radius:5px;padding:3px 9px;font-weight:600}
+#basic{padding-bottom:14px}.fold{border-top:1px solid var(--rule);padding-top:11px;margin-top:11px}summary{font-weight:600;color:var(--sea)}.compact{grid-template-columns:1.6fr 1fr 1fr;max-width:880px}
+.tools{gap:8px}.thin{font-weight:500;color:var(--sub);font-size:.85rem}.pick label{white-space:nowrap}.pick{justify-content:space-between;margin-top:11px}.pick strong{color:var(--sea)}.message,.issue{background:var(--mint);color:#155a51;border-radius:7px;padding:10px 13px;font-size:.89rem;margin-top:12px}.issue{color:#8b361a;background:#fff0e5}
+[hidden]{display:none!important}.scroll{overflow:auto;max-height:540px;border:1px solid var(--rule);border-radius:8px;margin-top:11px}
+table{border-collapse:separate;border-spacing:0;width:100%;text-align:right;white-space:nowrap}th,td{padding:9px 7px;border-bottom:1px solid #e3ecef;background:white}
+th{background:#eaf1f4;position:sticky;top:0;z-index:2;color:#345469;font-weight:600;line-height:1.4}
+th small{display:block;font-size:.76rem;font-weight:500;color:var(--sub)}th.entry{background:#faf3d8;color:#6a5514;text-align:center}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;z-index:1;padding-left:10px}th:first-child{z-index:3}td:first-child{font-weight:600}td:first-child input{margin-right:6px}tbody tr:last-child td{border-bottom:0}tr:hover td{background:#f5f9fa}th.cash,td.cash{color:#005b51;background:#eaf7f3;font-weight:700}td.rate{font-weight:700}
+#plans td.entry{padding:6px 4px;text-align:center}#plans td input[type=number]{height:32px;padding:4px 6px;font-size:.9rem;text-align:right;min-width:61px;max-width:82px}#plans td:nth-child(2) input[type=number]{max-width:74px}.off td:not(.entry){background:#f7f9fa;color:#728595}.off td.cash{font-weight:500}td.ops{padding:5px 7px;text-align:center}
+.ops button{font-size:.81rem;padding:3px 5px;border:0;color:var(--sea);background:transparent}.ops button:last-child{color:#805241}.ops button:hover{background:#e2edf0}.warnC input{box-shadow:inset 0 -2px 0 #e1973e}
+.neg{color:var(--red)!important}.pos{color:var(--sea)}.blocked{background:#fff2ed;color:#95381d;text-align:center}.note{font-size:.84rem;color:var(--sub);margin:8px 0 0}
+fieldset{border:0;margin:0;padding:0;min-width:0}.builder{margin-top:12px;border:1px solid var(--rule);border-radius:9px;background:#f7fafb;padding:14px}
+.builder .grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:7px}.builder button{padding:5px 10px}.builder .sectiontop{margin-top:10px}.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.chips button{color:var(--sub);font-size:.79rem;background:#fff;border:1px solid #c7d7df}.chips button.on{background:var(--mint);color:var(--sea);border-color:#80bcaf}
+.kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.kpi{padding:13px 15px;background:var(--soft);border-radius:8px}.kpi:first-child{background:var(--night);color:white}.kpi:first-child b{color:#aae7d5}.kpi:first-child span,.kpi:first-child small{color:#d3e5ed}.kpi b{display:block;font-size:1.32rem;overflow-wrap:anywhere}.kpi small,.kpi span{font-size:.84rem;color:var(--sub)}
+.side{grid-template-columns:1fr 1fr;gap:18px}.side>div{min-width:0;border:1px solid var(--rule);border-radius:8px;padding:14px}.line{gap:4px;border-bottom:1px solid #e3ecee;padding:6px 0;font-size:.89rem}.line span{color:var(--sub)}.line:last-child{border-bottom:0}
+.bar{display:grid;grid-template-columns:minmax(108px,1fr) 2fr 112px;gap:10px;margin-top:10px;font-size:.86rem;align-items:center}.bar b{text-align:right}.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.track{background:#e7eff2;display:flex;border-radius:4px;overflow:hidden;height:12px}.track i{display:block;height:100%;background:#2a678d}.track.profit i{background:#258979}.track.loss i{background:#c1573e}
+#focus{max-width:230px}#look .sectiontop .flex{gap:8px}footer{margin-bottom:30px}.method{font-size:.9rem;padding-left:21px;margin:10px 0}.method li{margin:7px 0}.toolnote{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--night);color:white;padding:10px 16px;max-width:95vw;box-shadow:0 5px 14px #16344a28;font-size:.9rem;z-index:15;border-radius:6px}
+@media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}section{padding:17px}#plans td,#plans th{font-size:.82rem;padding-left:5px;padding-right:5px}#plans td input[type=number]{min-width:53px;max-width:72px}main,.wrap{width:97%}.inputs{gap:8px}}
+@media(max-width:980px){.grid,.compact{grid-template-columns:repeat(3,minmax(0,1fr))}.side{grid-template-columns:1fr}.builder .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:1.13rem}.inputs{gap:8px}.legend{display:none}.bar{grid-template-columns:135px 1fr 98px}}
+@media(max-width:680px){main,.wrap{width:95%}header{padding:14px 0}h1{font-size:1.38rem}h2{font-size:1.1rem}button,header button{font-size:.84rem;padding:6px 9px}section{padding:13px;margin-top:10px}.sectiontop,.inputs,.flex,.tools{gap:7px}.grid,.compact{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 10px}.grid label,.field{font-size:.83rem}.inputs{display:grid;grid-template-columns:1fr 1fr;width:100%}.inputs label{display:block;font-size:.8rem;min-width:0}.inputs label input,.inputs label select,.inputs #month{width:100%;margin-top:3px}.inputs label:first-child{grid-column:1/-1}.kpis{grid-template-columns:1fr}.bar{grid-template-columns:94px 1fr 90px;gap:6px}.bar b,.bar span{font-size:.8rem}
+#planwrap{border:0;max-height:none;overflow:visible}#plans,#plans tbody{display:block}#plans thead{display:none}#plans tr{display:grid;position:relative;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--rule);border-radius:8px;overflow:hidden;margin-bottom:10px}#plans tr td{display:flex;flex-direction:column;text-align:center;white-space:normal;justify-content:center;padding:7px 2px;font-size:.84rem;overflow-wrap:anywhere}#plans tr td:first-child{grid-column:1/-1;display:block;position:static;text-align:left;background:var(--soft);padding:10px}#plans td.ops{display:block;position:absolute;z-index:2;top:2px;right:0;background:none;border:none}#plans td[data-label]:before{content:attr(data-label);font-size:.75rem;display:block;color:var(--sub);margin-bottom:3px;font-weight:500}#plans td input[type=number]{max-width:none!important;min-width:0;text-align:center;font-size:.88rem}#plans td.blocked{grid-column:1/-1}#plans td[data-label="日广告花费"],#plans td[data-label="日订单毛利"]{grid-column:span 2}#plans td[data-label="TACoS"],#plans td[data-label="ACoS"]{grid-column:span 2}#plans td[data-label="日订单毛利率"]{grid-column:span 4}#plans tr td[hidden]{display:none!important}.hint{font-size:.8rem}.builder{padding:10px}.kpi b{display:inline-block;margin-left:9px}.kpi small{display:block}.tools button{flex:1}#focus{width:180px}}
+@media print{*{print-color-adjust:exact}body{background:white}main,.wrap{width:100%}.tools,button,.ops,.noPrint,#builder,.off{display:none!important}section{padding:9px;border:0}.scroll{overflow:visible;max-height:none}th,td,#plans td,#plans th,#plans td input[type=number]{font-size:10px;padding:4px 2px}#plans td input[type=number]{min-width:40px;max-width:53px}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.grid label,.grid output,.grid input:not([type=checkbox]){font-size:11px}tr,.kpis,.side{break-inside:avoid}.side{grid-template-columns:repeat(2,minmax(0,1fr))}@page{size:A4 landscape;margin:8mm}}
+</style></head>
+<body>
+<header><div class="wrap"><div><p>亚马逊通用工具箱　/　多方案对比</p><h1>日销广告测算</h1></div><div class="tools"><button id="reset">恢复示例</button><button id="save">保存到本机</button><button id="load" hidden>读取已存方案</button><button class="primary" id="export">导出 Excel（含公式）</button></div></div></header>
+<main>
+<section id="basic">
+<div class="sectiontop"><div class="flex"><h2>基础信息</h2><span id="demo" class="tag">演示数据</span><div class="legend"><span><i></i>手动输入</span><span><i class="gray"></i>自动计算</span></div></div>
+<div class="inputs"><label>ASIN / SKU<input id="sku" maxlength="55" value="B251042"></label><label>月份<input id="month" type="month" min="1900-01" max="9999-12" required value="2026-12"></label><label>币种<select id="currency"><option>USD</option><option>CAD</option><option>GBP</option><option>EUR</option><option>JPY</option></select></label></div></div>
+<div id="fields" class="grid"></div>
+<div id="baseError" class="issue" hidden role="alert"></div>
+<div class="sectiontop" style="margin-top:9px"><p id="basis" class="caption"></p><button id="moreBase" class="thin" aria-expanded="false">产品名称与当月费用率</button></div>
+<div id="extra" hidden class="grid compact"><label>产品名称<input id="name" maxlength="64" value="B251042 样例"></label><label>当月其他变动成本率（%）<input type="number" id="override" min="0" max="100" step="any" placeholder="留空沿用基础费率"></label><div class="field">当月仓储费 / 件<output id="storage"></output></div></div>
+</section>
+<section id="calc">
+<div class="sectiontop"><div class="flex"><h2>日销测算</h2><span class="tag" id="count"></span></div><div class="tools"><button id="undo" hidden>撤销</button><button id="batch" aria-expanded="false">批量组合</button><button id="duplicate">复制已选</button><button class="primary" id="add">＋ 新增方案</button></div></div>
+<div class="caption" style="margin-top:6px">每行是一套独立方案。可重复填写同一日销，分别调整自然单占比、CPO 和 CPC，勾选后在下方比较。导出的 Excel 仅包含已选方案，浅黄色单元格可修改，计算结果随输入自动更新。</div>
+<div hidden class="builder" id="builder">
+<h3>批量组合日销与广告参数</h3>
+<p class="caption">多选下方数值，或输入多个数字并用逗号分隔。每个日销都会匹配所有已选参数，自动跳过完全相同的方案。</p>
+<div class="grid" id="combos"></div><div class="sectiontop"><span id="batchTip" class="caption"></span><div class="tools"><button id="cancel">收起</button><button class="primary" id="generate">添加组合</button></div></div>
+</div>
+<div class="pick"><div class="flex"><label><input type="checkbox" id="all"> 全选</label><label><input type="checkbox" id="only"> 仅看已选</label><span id="compareTip" class="hint" style="margin:0"></span></div><span class="caption">销量按件 / 天计算，花费与毛利按日计算</span></div>
+<div class="scroll" id="planwrap"><table id="plans"><thead><tr><th>方案</th><th class="entry">目标日销<small>件</small></th><th class="entry">目标自然单占比<small>%</small></th><th class="entry">CPO<small>广告单成本</small></th><th class="entry">CPC<small>点击单价</small></th><th>自然销量</th><th>广告销量</th><th>日点击量</th><th>Ad CVR</th><th>ACoS</th><th>TACoS</th><th class="cash">日广告花费</th><th>日订单毛利</th><th>日订单毛利率</th><th class="ops">操作</th></tr></thead><tbody id="planRows"></tbody></table></div>
+<div id="empty" hidden class="hint">没有勾选方案。取消“仅看已选”或点击“全选”恢复显示。</div>
+<div id="rowAlert" class="issue" hidden></div>
+<p class="hint">日订单毛利率 ＝ （日销售额 − 全部日变动成本 − 日广告花费）÷ 日销售额。退货损失按每件售出商品分摊，已包含在变动成本中。</p>
+</section>
+<section id="compare"><div class="sectiontop"><h2>已选方案对比</h2><div class="flex"><label for="ref">对比基准</label><select id="ref" style="width:180px"></select></div></div>
+<div id="compEmpty" class="hint" hidden>请至少勾选一套参数有效的方案。</div>
+<div id="compArea"><div id="insight" class="message"></div><div class="kpis" id="kpis"></div>
+<div class="side"><div><h3>日广告花费</h3><div id="spends"></div></div><div><h3>日订单毛利</h3><div id="profits"></div></div></div>
+<div class="scroll"><table><thead><tr><th>已选方案</th><th>日销</th><th>日销售额</th><th>日广告花费</th><th>花费差额</th><th>日订单毛利</th><th>毛利差额</th><th>毛利率差异</th><th>7 天花费</th><th>当月广告费</th><th>当月毛利</th></tr></thead><tbody id="deltaRows"></tbody></table></div>
+<p class="hint">差额按各方案减去基准方案计算。月度金额假设每天保持该行销量和投放结构。各方案互为备选，不汇总相加。</p></div></section>
+<section id="look"><div class="sectiontop"><h2>单方案明细</h2><div class="flex"><label for="focus">查看方案</label><select id="focus"></select></div></div><div id="focusbody"><div class="side"><div><h3>每日收入与成本</h3><div id="breakdown"></div></div><div><h3 id="monthTitle">当月核对</h3><div id="monthly"></div></div></div>
+<div id="judge" class="hint"></div>
+</div></section>
+<section><details><summary>计算公式与填写说明</summary>
+<ol class="method"><li>各方案共用顶部的成交价和成本。佣金 / 件 ＝ 实际成交价 × 佣金率。其他变动成本 / 件 ＝ 实际成交价 × 生效费率。当月费率留空时沿用基础费率，填 0 时按 0 处理。切换币种只改变显示，不换算金额。</li>
+<li>单件 Break-even CPO/CPA ＝ 成交价 − 采购 − 头程 − 仓储 − FBA − Amazon 佣金 − 预计退货损失 − 其他变动成本。上方先列淡季基准，再列所选月份的值。沿用销售推广计划的仓储系数，10–12 月为 <span id="peakFactor"></span>，其余月份为 1。日订单毛利采用当月值。</li>
+<li>自然销量 ＝ 目标日销 × 目标自然单占比。广告销量 ＝ 目标日销 − 自然销量。日广告花费 ＝ 广告销量 × CPO。日点击量 ＝ 日广告花费 ÷ CPC。按原表每单一件估算，保留小数作为日均数，计算使用原始精度。</li>
+<li>Ad CVR ＝ 广告销量 ÷ 日点击量。ACoS ＝ 日广告花费 ÷ 广告销售额。TACoS ＝ 日广告花费 ÷ 日销售额。全自然成交时广告费和点击量为 0，无法计算的比例显示“—”。</li>
+<li>日订单毛利 ＝ 日销售额 − 日综合变动成本（不含广告）− 日广告花费。广告单 CPO 超过单件保本值时，整款仍有可能依靠自然销量盈利。日订单毛利率按全部销量测算。</li></ol></details></section>
+<footer><a target="_top" href="./#/sales-plan">销售推广计划</a>　·　按计划测算，未连接广告账户。“保存到本机”只写入当前浏览器，再次打开可点击“读取已存方案”。</footer></main>
+<div id="toast" hidden role="status"></div>
+<script type="module" src="./src/dailyAds.js"></script>
+</body></html>
