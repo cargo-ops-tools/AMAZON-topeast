@@ -52,3 +52,72 @@
   .inventory-main .exit-comparison :is(th,td) { padding: 7px; }
   .inventory-main .exit-plan-amount :is(span,strong,small) { color: black; }
 }
+
+/* Inline explanations and the accessible calculation detail dialog */
+.inventory-main .inventory-help {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 24px; max-width: 100%;
+  font: inherit; color: inherit; text-align: left; background: transparent; border: 0;
+  border-radius: 4px; padding: 0; cursor: pointer; line-height: 1.45;
+}
+.inventory-main .inventory-help svg { flex: none; color: #397457; }
+.inventory-main .inventory-help:hover { text-decoration: underline; text-underline-offset: 3px; }
+.inventory-main .inventory-help:focus-visible { outline: 2px solid #bf8d24; outline-offset: 2px; }
+.inventory-main .exit-plan-amount .inventory-help,
+.inventory-main .inventory-result-hero .inventory-help { font-size: 13px; font-weight: 600; color: #fff; }
+.inventory-main :is(.inventory-result-hero,.exit-plan-amount,.decision-comparison) .inventory-help svg { color: #ffe09a; }
+.inventory-main .inventory-summary-grid .inventory-help { color: #42574c; font-size: 11px; }
+.inventory-main .inventory-guide-strip {
+  display: flex; justify-content: space-between; align-items: center; gap: 15px;
+  background: #edf5ef; color: #234d38; border: 1px solid #d8e7dd; border-radius: 8px; padding: 15px 18px;
+}
+.inventory-main .inventory-guide-strip b { font-size: 14px; }
+.inventory-main .inventory-guide-strip p { font-size: 12px; line-height: 1.6; margin: 4px 0 0; color: #41564a; }
+.inventory-main .inventory-guide-strip .inventory-help {
+  flex-shrink: 0; background: #fff; color: #27543e; border: 1px solid #b7cbbc; padding: 8px 10px; font-weight: 600; font-size: 12px;
+}
+.inventory-main .exit-plan dl > div { gap: 6px; flex-wrap: wrap; }
+.inventory-main .exit-plan dl > div > dt { max-width: 100%; flex-shrink: 1; }
+.inventory-main .exit-plan dl > div > dd { margin-left: auto; }
+.inventory-main .exit-plan dl > div.math-inline { padding-block: 10px; gap: 2px 8px; }
+.inventory-main .math-inline > small { flex-basis: 100%; font-size: 11px; font-variant-numeric: tabular-nums; color: #516358; }
+.inventory-main .inventory-math {
+  padding: 0; border: 0; border-radius: 15px; width: min(560px, calc(100vw - 24px)); max-width: none;
+  color: #22372e; background: #fff; box-shadow: 0 24px 64px #14292038; max-height: none; margin: auto;
+}
+.inventory-math::backdrop { background: rgba(14, 31, 23, .46); }
+.inventory-math-shell { display: flex; flex-direction: column; max-height: min(86dvh, 820px); }
+.inventory-math header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 8px; }
+.inventory-math header b { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.inventory-math header button { display: grid; place-items: center; width: 32px; height: 32px; color: #365543; background: #f0f4f1; border: 0; border-radius: 50%; cursor: pointer; }
+.inventory-math select {
+  margin: 4px 20px 10px; border: 1px solid #ccd8d0; border-radius: 6px; background: #fff;
+  width: calc(100% - 40px); min-height: 40px; font-size: 13px; padding: 7px; color: #324a3f;
+}
+.inventory-math-body { overflow-y: auto; overscroll-behavior: contain; padding: 10px 21px 22px; font-size: 14px; line-height: 1.65; font-variant-numeric: tabular-nums; }
+.inventory-math-body h2 { font-size: 21px; line-height: 1.4; margin: 0 0 6px; color: #213c30; }
+.inventory-math-body p { margin: 0 0 14px; color: #526257; }
+.inventory-math-rule { border-radius: 8px; background: #eaf4ee; color: #1f543a; padding: 12px 15px; }
+.inventory-math-rule small { display: block; margin-bottom: 2px; font-size: 12px; }
+.inventory-math-body h3 { font-size: 14px; margin: 17px 0 4px; }
+.inventory-math-body ol { padding-left: 22px; margin: 0; }
+.inventory-math-body li { padding: 6px 0 6px 4px; overflow-wrap: anywhere; }
+.inventory-math-body li::marker { color: #427953; font-weight: 600; }
+.inventory-math-body li + li { border-top: 1px solid #e5ebe7; }
+.inventory-math-body li:last-child { font-weight: 600; color: #235439; }
+.inventory-math-months { overflow-x: auto; margin-top: 10px; }
+.inventory-math-months table { width: 100%; border-collapse: collapse; text-align: right; font-size: 12px; }
+.inventory-math-months caption { text-align: left; font-size: 14px; font-weight: 600; margin-bottom: 7px; }
+.inventory-math-months :is(th,td) { text-align: inherit; padding: 7px; border-bottom: 1px solid #e5ebe7; white-space: nowrap; }
+.inventory-math-months th:first-child { text-align: left; }
+.inventory-math-months :is(thead,tfoot) { background: #f1f6f2; font-weight: 700; }
+.inventory-math-months small { display: block; color: #58695e; margin-top: 7px; }
+@media (max-width: 650px) {
+  .inventory-main .inventory-guide-strip { flex-direction: column; align-items: flex-start; gap: 7px; }
+  .inventory-main .inventory-help { min-height: 30px; }
+  .inventory-math-body { padding: 8px 15px 16px; font-size: 13px; }
+  .inventory-math-months :is(th,td) { padding: 6px 3px; font-size: 11px; }
+}
+@media print {
+  .inventory-main .inventory-help svg, .inventory-main .inventory-math, .inventory-guide-strip .inventory-help { display: none; }
+  .inventory-main .exit-plan-amount .inventory-help { color: #000; }
+}
