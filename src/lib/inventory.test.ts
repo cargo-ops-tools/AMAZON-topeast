@@ -389,8 +389,169 @@ describe("complete inventory scenario", () => {
     expect(result.decision).toBe("continue");
   });
 
-  it("compares partial exit plans against the matching share of holding cost", () => {
+  it("does not assume unknown resale proceeds are zero for two matching plans", () => {
     const result = calculateInventoryCosts({ ...input, removalQuantity: 1, liquidationQuantity: 1, forecastMonths: 1 });
-    expect(result.decision).toBe("promote");
+    expect(result.decision).toBe("review");
+    expect(result.removalNetSavings).toBeLessThan(0);
+    expect(result.removalBreakEvenRecoveryPerUnit).toBe(4.71);
+  });
+});
+
+describe("incremental holding costs and exit cash flows", () => {
+  const december: InventoryInput = {
+    ...input,
+    inboundDate: "2026-04-22",
+    currentDate: "2026-12-18",
+    storageSeason: "peak",
+    removalQuantity: 210,
+    removalMode: "return",
+    removalRecoveryPerUnit: null,
+    liquidationQuantity: 210,
+    recoveryRate: 0.075,
+  };
+
+  it("recalculates the remaining 210 units instead of assigning half the bill to each half", () => {
+    const result = calculateInventoryCosts({ ...december, liquidationQuantity: 0 });
+    expect(result.inventoryAgeDays).toBe(240);
+    expect(result.projectedHoldingCost).toBeCloseTo(1538.17, 2);
+    expect(result.holdingAfterRemoval).toBeCloseTo(334.90, 2);
+    expect(result.removalHoldingSavings).toBeCloseTo(1203.27, 2);
+    expect(result.removalTotalFee).toBeCloseTo(829.50, 2);
+    expect(result.removalNetSavings).toBeCloseTo(373.77, 2);
+    expect(result.removalCashImpact).toBeNull();
+    expect(result.decision).toBe("remove");
+  });
+
+  it("keeps the loss on a full removal and caps the two alternatives independently", () => {
+    const result = calculateInventoryCosts({ ...december, removalQuantity: 600, liquidationQuantity: 500 });
+    expect(result.removalQuantity).toBe(420);
+    expect(result.liquidationQuantity).toBe(420);
+    expect(result.holdingAfterRemoval).toBe(0);
+    expect(result.holdingAfterLiquidation).toBe(0);
+    expect(result.removalHoldingSavings).toBeCloseTo(1538.17, 2);
+    expect(result.liquidationHoldingSavings).toBeCloseTo(1538.17, 2);
+    expect(result.removalTotalFee).toBeCloseTo(1659, 2);
+    expect(result.removalNetSavings).toBeCloseTo(-120.83, 2);
+  });
+
+  it("recalculates each alternative separately without ranking different quantities by total dollars", () => {
+    const result = calculateInventoryCosts({ ...december, removalRecoveryPerUnit: 1, liquidationQuantity: 50 });
+    expect(result.holdingAfterRemoval).toBeCloseTo(334.90, 2);
+    expect(result.removalCashImpact).toBeCloseTo(583.77, 2);
+    expect(result.holdingAfterLiquidation).toBeCloseTo(1151.59, 2);
+    expect(result.liquidationHoldingSavings).toBeCloseTo(386.58, 2);
+    expect(result.liquidationCashImpact).toBeCloseTo(420.08, 2);
+    expect(["remove", "liquidate"]).not.toContain(result.decision);
+  });
+
+  it("compares same-quantity returns with liquidation by net proceeds per unit", () => {
+    const result = calculateInventoryCosts({ ...december, removalRecoveryPerUnit: 5 });
+    expect(result.removalBreakEvenRecoveryPerUnit).toBeCloseTo(4.62, 2);
+    expect(result.removalCashImpact).toBeCloseTo(1423.77, 2);
+    expect(result.liquidationCashImpact).toBeCloseTo(1343.97, 2);
+    expect(result.decision).toBe("remove");
+  });
+
+  it("ignores any stale return proceeds when disposing of units", () => {
+    const result = calculateInventoryCosts({ ...december, removalMode: "dispose", removalRecoveryPerUnit: 20 });
+    expect(result.removalCashImpact).toBeCloseTo(373.77, 2);
+    expect(result.liquidationNetRecovery).toBeCloseTo(140.70, 2);
+    expect(result.decision).toBe("liquidate");
+  });
+
+  it("accepts a zero manual fee and explicit zero recovery", () => {
+    const result = calculateInventoryCosts({
+      ...december, customRemovalFee: 0, removalRecoveryPerUnit: 0, liquidationQuantity: 0,
+    });
+    expect(result.removalFeeReady).toBe(true);
+    expect(result.removalFeePerUnit).toBe(0);
+    expect(result.removalNetSavings).toBeCloseTo(1203.27, 2);
+    expect(result.removalCashImpact).toBeCloseTo(1203.27, 2);
+    expect(result.decision).toBe("remove");
+  });
+
+  it.each([{ specialHandling: true }, { dangerousGoods: true }])(
+    "uses the bulky removal rate without changing physical size tier for %o",
+    (flags) => {
+      const result = calculateInventoryCosts({ ...december, ...flags });
+      expect(result.packageClassification.sizeTier).toBe("standard");
+      expect(result.removalFeePerUnit).toBeCloseTo(6.36, 2);
+      expect(result.removalTotalFee).toBeCloseTo(1335.60, 2);
+      expect(calculateInventoryCosts({ ...december, ...flags, customRemovalFee: 1.23 }).removalFeePerUnit).toBe(1.23);
+    },
+  );
+
+  it("keeps historical costs in P&L without changing incremental cash flow, even at a profit", () => {
+    const loss = calculateInventoryCosts(december);
+    const profit = calculateInventoryCosts({ ...december, unitCost: 0.40, firstMileCostPerUnit: 0 });
+    const unknown = calculateInventoryCosts({ ...december, unitCost: 0, firstMileCostPerUnit: null });
+    expect(loss.liquidationPnl).toBeCloseTo(-2064.30, 2);
+    expect(profit.liquidationPnl).toBeCloseTo(56.70, 2);
+    expect(unknown.liquidationConfigured).toBe(false);
+    for (const result of [loss, profit, unknown]) {
+      expect(result.liquidationHoldingSavings).toBeCloseTo(1203.27, 2);
+      expect(result.liquidationCashImpact).toBeCloseTo(1343.97, 2);
+    }
+  });
+
+  it("deducts negative net liquidation proceeds from the saved fees", () => {
+    const result = calculateInventoryCosts({ ...december, averageSellingPrice: 1, recoveryRate: 0.05 });
+    expect(result.liquidationNetRecovery).toBeCloseTo(-117.60, 2);
+    expect(result.liquidationCashImpact).toBeCloseTo(1085.67, 2);
+    expect(result.removalBreakEvenRecoveryPerUnit).toBeCloseTo(3.39, 2);
+  });
+
+  it.each([
+    { averageDailySales: null },
+    { forecastMonths: 0 },
+    { inboundDate: "2026-02-30" },
+    { currentDate: "2026-04-21" },
+  ])("withholds savings and comparisons for incomplete or invalid inputs %o", (overrides) => {
+    const result = calculateInventoryCosts({ ...december, ...overrides, removalRecoveryPerUnit: 2 });
+    expect(result.projectedHoldingCostReady).toBe(false);
+    expect(result.removalTotalFee).toBeCloseTo(829.50, 2);
+    expect(result.removalNetSavings).toBeNull();
+    expect(result.removalCashImpact).toBeNull();
+    expect(result.liquidationCashImpact).toBeNull();
+    expect(["remove", "liquidate"]).not.toContain(result.decision);
+    if ("forecastMonths" in overrides) expect(result.forecast).toHaveLength(0);
+  });
+
+  it("models zero sales as stagnant stock and warns when capping the horizon at 24 months", () => {
+    const result = calculateInventoryCosts({ ...december, averageDailySales: 0, forecastMonths: 25 });
+    expect(result.projectedHoldingCostReady).toBe(true);
+    expect(result.forecast).toHaveLength(24);
+    expect(result.forecast.every((row) => row.closingInventory === 420)).toBe(true);
+    expect(result.warnings.some((warning) => warning.includes("24"))).toBe(true);
+    expect(result.removalHoldingSavings).toBeCloseTo(result.projectedHoldingCost / 2, 2);
+  });
+
+  it("keeps manual fees independent of package data and treats a cleared rate as unknown", () => {
+    const missing = calculateInventoryCosts({ ...december, customRemovalFee: undefined });
+    expect(missing.removalFeeReady).toBe(false);
+    expect(missing.removalNetSavings).toBeNull();
+    const manual = calculateInventoryCosts({ ...december, packageHeightCm: 0, customRemovalFee: 1 });
+    expect(manual.removalTotalFee).toBe(210);
+    expect(manual.removalNetSavings).toBeNull();
+    expect(manual.projectedHoldingCostReady).toBe(false);
+  });
+
+  it("changes the liquidation processing card for special handling but excludes hazardous items", () => {
+    const special = calculateInventoryCosts({ ...december, specialHandling: true });
+    expect(special.liquidationProcessingFeePerUnit).toBe(0.9);
+    expect(special.monthlyStorageFee).toBe(calculateInventoryCosts(december).monthlyStorageFee);
+    const hazmat = calculateInventoryCosts({ ...december, dangerousGoods: true });
+    expect(hazmat.liquidationQuantity).toBe(0);
+    expect(hazmat.liquidationCashImpact).toBeNull();
+    expect(hazmat.decision).not.toBe("liquidate");
+  });
+
+  it("treats the exact recovery threshold as a tie even with profitable liquidation", () => {
+    const same = calculateInventoryCosts({ ...december, removalRecoveryPerUnit: 4.62, unitCost: 0.10, firstMileCostPerUnit: 0 });
+    expect(same.removalCashImpact).toBe(same.liquidationCashImpact);
+    expect(same.decision).toBe("review");
+    const lower = calculateInventoryCosts({ ...december, removalRecoveryPerUnit: 4.61, unitCost: 0.10, firstMileCostPerUnit: 0 });
+    expect(lower.liquidationLoss).toBe(0);
+    expect(lower.decision).toBe("liquidate");
   });
 });
