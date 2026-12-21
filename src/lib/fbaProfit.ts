@@ -71,14 +71,34 @@ export interface FreightChannelDefinition {
   aglInboundFeeExempt: boolean;
 }
 
+export type FreightSurchargeCode =
+  | "over-girth"
+  | "over-weight"
+  | "longest-side"
+  | "second-longest-side";
+
+export interface FreightSurchargeItem {
+  code: FreightSurchargeCode;
+  label: string;
+  amountRmb: number;
+}
+
 export interface FreightProfitResult extends FreightChannelDefinition {
+  rawBillableCartonWeightKg: number;
   billableCartonWeightKg: number;
-  freightUsd: number;
+  baseFreightRmbPerCarton: number;
+  baseFreightUsd: number | null;
+  surchargeRmbPerCarton: number;
+  surchargeUsdPerUnit: number | null;
+  surchargeBreakdown: FreightSurchargeItem[];
+  freightUsd: number | null;
+  isAccepted: boolean;
+  rejectionReasons: string[];
   inboundFeeUsd: number;
   fbaTotalUsd: number;
-  netProfitUsd: number;
+  netProfitUsd: number | null;
   /** 百分数：18.5 表示 18.5%。 */
-  marginPct: number;
+  marginPct: number | null;
 }
 
 export interface FbaProfitResult {
@@ -124,8 +144,10 @@ export interface FbaProfitResult {
     actualWeightKg: number;
     dimensionalWeightKgBy6000: number;
     dimensionalWeightKgBy5000: number;
+    selectedRawBillableWeightKg: number;
     selectedBillableWeightKg: number;
     selectedVolumeDivisor: 5000 | 6000;
+    sortedDimensionsCm: [number, number, number];
     lengthPlusGirthCm: number;
     effectiveWeightLimitKg: number;
     isCompliant: boolean;
@@ -150,6 +172,14 @@ const CARTON_MAX_KG = 22.68;
 const CARTON_MAX_LONG_CM = 91.44;
 const CARTON_MAX_SIDE_CM = 63.5;
 const FREIGHT_OUTER_MARGIN_CM = 1;
+const FREIGHT_MIN_BILLABLE_KG = 12;
+const FREIGHT_OVERWEIGHT_START_KG = 22.3;
+const FREIGHT_MAX_ACCEPTED_KG = 40;
+const FREIGHT_OVER_GIRTH_START_CM = 265;
+const FREIGHT_MAX_ACCEPTED_GIRTH_CM = 320;
+const FREIGHT_LONG_SIDE_START_CM = 120;
+const FREIGHT_MAX_ACCEPTED_LONG_SIDE_CM = 200;
+const FREIGHT_SECOND_SIDE_START_CM = 75;
 const EPSILON = 1e-9;
 
 export const REFERRAL_CATEGORIES = [
@@ -190,8 +220,8 @@ export const DEFAULT_FBA_PROFIT_INPUT: FbaProfitInput = {
   lowPriceFbaEligible: true,
   storageSeason: "offpeak", referralRate: 0.15,
   packCountLength: 1, packCountWidth: 2, packCountHeight: 3,
-  cartonTareKg: 1.3, packMarginLengthCm: 2,
-  packMarginWidthCm: 2.5, packMarginHeightCm: 6,
+  cartonTareKg: 1.3, packMarginLengthCm: 0.5,
+  packMarginWidthCm: 0.5, packMarginHeightCm: 1.5,
   plannedCartonWeightLimitKg: 22.68,
   selectedFreightMode: "default_sea",
 };
@@ -250,6 +280,78 @@ function packingCount(value: number): number {
 function utilizationRate(weeks: number): { standard: number; oversize: number } {
   const row = UTILIZATION_SURCHARGE.find(([lo, hi]) => weeks >= lo && weeks < hi);
   return row ? { standard: row[2], oversize: row[3] } : { standard: 0, oversize: 0 };
+}
+
+export interface FreightCartonRuleResult {
+  isAccepted: boolean;
+  surchargeRmbPerCarton: number;
+  surchargeBreakdown: FreightSurchargeItem[];
+  rejectionReasons: string[];
+}
+
+/**
+ * 头程承运规则按每个外箱判断；附加费可叠加，达到任一拒收线时不再报价。
+ */
+export function evaluateFreightCartonRule(
+  billableWeightKg: number,
+  cartonDimensionsCm: readonly [number, number, number],
+): FreightCartonRuleResult {
+  const sortedEdges = [...cartonDimensionsCm].sort((a, b) => b - a);
+  const [longestCm, secondLongestCm, shortestCm] = sortedEdges;
+  const lengthPlusGirthCm = longestCm + 2 * (secondLongestCm + shortestCm);
+  const surchargeBreakdown: FreightSurchargeItem[] = [];
+  const rejectionReasons: string[] = [];
+
+  if (billableWeightKg > FREIGHT_MAX_ACCEPTED_KG + EPSILON) {
+    rejectionReasons.push(`计费重 ${billableWeightKg.toFixed(2)}kg 超过 40kg`);
+  } else if (billableWeightKg > 30 + EPSILON) {
+    surchargeBreakdown.push({
+      code: "over-weight",
+      label: "超重（>30–40kg）",
+      amountRmb: 260,
+    });
+  } else if (billableWeightKg + EPSILON >= FREIGHT_OVERWEIGHT_START_KG) {
+    surchargeBreakdown.push({
+      code: "over-weight",
+      label: "超重（22.3–30kg）",
+      amountRmb: 240,
+    });
+  }
+
+  if (lengthPlusGirthCm + EPSILON >= FREIGHT_MAX_ACCEPTED_GIRTH_CM) {
+    rejectionReasons.push(`长＋围长 ${lengthPlusGirthCm.toFixed(1)}cm 达到或超过 320cm`);
+  } else if (lengthPlusGirthCm + EPSILON >= FREIGHT_OVER_GIRTH_START_CM) {
+    surchargeBreakdown.push({
+      code: "over-girth",
+      label: "超周长（265–<320cm）",
+      amountRmb: 140,
+    });
+  }
+
+  if (longestCm + EPSILON >= FREIGHT_MAX_ACCEPTED_LONG_SIDE_CM) {
+    rejectionReasons.push(`最长边 ${longestCm.toFixed(1)}cm 达到或超过 200cm`);
+  } else if (longestCm + EPSILON >= FREIGHT_LONG_SIDE_START_CM) {
+    surchargeBreakdown.push({
+      code: "longest-side",
+      label: "超长（最长边 120–<200cm）",
+      amountRmb: 140,
+    });
+  }
+
+  if (secondLongestCm + EPSILON >= FREIGHT_SECOND_SIDE_START_CM) {
+    surchargeBreakdown.push({
+      code: "second-longest-side",
+      label: "第二长边 ≥75cm",
+      amountRmb: 140,
+    });
+  }
+
+  return {
+    isAccepted: rejectionReasons.length === 0,
+    surchargeRmbPerCarton: surchargeBreakdown.reduce((sum, item) => sum + item.amountRmb, 0),
+    surchargeBreakdown,
+    rejectionReasons,
+  };
 }
 
 export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
@@ -383,23 +485,44 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
     const definition = FREIGHT_CHANNELS[mode];
     const dimensionalKg = definition.volumeDivisor === 5000
       ? dimensionalWeightKgBy5000 : dimensionalWeightKgBy6000;
-    const billableCartonWeightKg = Math.max(cartonActualWeightKg, dimensionalKg);
-    const freightUsd = exchangeRate > 0
-      ? definition.rateRmbPerKg * billableCartonWeightKg / unitCount / exchangeRate : 0;
+    const rawBillableCartonWeightKg = Math.max(cartonActualWeightKg, dimensionalKg);
+    const billableCartonWeightKg = Math.max(rawBillableCartonWeightKg, FREIGHT_MIN_BILLABLE_KG);
+    const freightRule = evaluateFreightCartonRule(billableCartonWeightKg, cartonDimensionsCm);
+    const baseFreightRmbPerCarton = definition.rateRmbPerKg * billableCartonWeightKg;
+    const baseFreightUsd = freightRule.isAccepted
+      ? exchangeRate > 0 ? baseFreightRmbPerCarton / unitCount / exchangeRate : 0
+      : null;
+    const surchargeUsdPerUnit = freightRule.isAccepted
+      ? exchangeRate > 0 ? freightRule.surchargeRmbPerCarton / unitCount / exchangeRate : 0
+      : null;
+    const freightUsd = baseFreightUsd === null || surchargeUsdPerUnit === null
+      ? null
+      : baseFreightUsd + surchargeUsdPerUnit;
     const channelInboundFee = definition.aglInboundFeeExempt ? 0 : inboundFee;
     const fbaTotalUsd = storageFee + fulfillmentFee + channelInboundFee;
     const netRevenue = effectiveSellingPriceUsd * (1 - referralRate);
-    const profitBeforeAd = netRevenue - fbaTotalUsd - cogsUsd - freightUsd;
-    const calculatedProfit = profitBeforeAd - priceUsd * advertisingRate - returnLossUsd;
-    const netProfitUsd = Number.isFinite(calculatedProfit) ? calculatedProfit : 0;
+    const calculatedProfit = freightUsd === null
+      ? null
+      : netRevenue - fbaTotalUsd - cogsUsd - freightUsd - priceUsd * advertisingRate - returnLossUsd;
+    const netProfitUsd = calculatedProfit === null
+      ? null
+      : Number.isFinite(calculatedProfit) ? calculatedProfit : 0;
     const result: FreightProfitResult = {
       ...definition,
+      rawBillableCartonWeightKg,
       billableCartonWeightKg,
+      baseFreightRmbPerCarton,
+      baseFreightUsd,
+      surchargeRmbPerCarton: freightRule.surchargeRmbPerCarton,
+      surchargeUsdPerUnit,
+      surchargeBreakdown: freightRule.surchargeBreakdown,
       freightUsd,
+      isAccepted: freightRule.isAccepted,
+      rejectionReasons: freightRule.rejectionReasons,
       inboundFeeUsd: channelInboundFee,
       fbaTotalUsd,
       netProfitUsd,
-      marginPct: priceUsd > 0 ? netProfitUsd / priceUsd * 100 : 0,
+      marginPct: netProfitUsd === null ? null : priceUsd > 0 ? netProfitUsd / priceUsd * 100 : 0,
     };
     return [mode, result] as const;
   });
@@ -407,6 +530,9 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
   const selectedMode = FREIGHT_CHANNELS[input.selectedFreightMode]
     ? input.selectedFreightMode : "default_sea";
   const selectedChannel = channels[selectedMode];
+  if (!selectedChannel.isAccepted) {
+    errors.push(`当前头程渠道不收货：${selectedChannel.rejectionReasons.join("；")}`);
+  }
 
   return {
     validation: { isCalculable: errors.length === 0, errors, warnings },
@@ -444,8 +570,10 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
       actualWeightKg: cartonActualWeightKg,
       dimensionalWeightKgBy6000,
       dimensionalWeightKgBy5000,
+      selectedRawBillableWeightKg: selectedChannel.rawBillableCartonWeightKg,
       selectedBillableWeightKg: selectedChannel.billableCartonWeightKg,
       selectedVolumeDivisor: selectedChannel.volumeDivisor,
+      sortedDimensionsCm: sortedCartonEdges as [number, number, number],
       lengthPlusGirthCm: cartonLengthPlusGirthCm,
       effectiveWeightLimitKg,
       isCompliant: cartonIssues.length === 0,

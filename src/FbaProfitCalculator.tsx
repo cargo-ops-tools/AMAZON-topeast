@@ -31,9 +31,9 @@ const EMPTY_FBA_PROFIT_INPUT: FbaProfitInput = {
   packCountWidth: 2,
   packCountHeight: 3,
   cartonTareKg: 1.3,
-  packMarginLengthCm: 2,
-  packMarginWidthCm: 2.5,
-  packMarginHeightCm: 6,
+  packMarginLengthCm: 0.5,
+  packMarginWidthCm: 0.5,
+  packMarginHeightCm: 1.5,
   plannedCartonWeightLimitKg: 22.68,
 };
 
@@ -177,12 +177,12 @@ function SegmentedControl<T extends string>({ label, value, options, onChange }:
   );
 }
 
-function fixed(value: number, digits = 2): string {
-  return Number.isFinite(value) ? value.toFixed(digits) : "—";
+function fixed(value: number | null, digits = 2): string {
+  return typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "—";
 }
 
-function usd(value: number, digits = 2): string {
-  return Number.isFinite(value) ? `$${value.toFixed(digits)}` : "—";
+function usd(value: number | null, digits = 2): string {
+  return typeof value === "number" && Number.isFinite(value) ? `$${value.toFixed(digits)}` : "—";
 }
 
 function marginTone(value: number): "good" | "warn" | "bad" {
@@ -278,9 +278,11 @@ function FbaProfitCalculator() {
   const selectedVolumeWeight = result.carton.selectedVolumeDivisor === 5_000
     ? result.carton.dimensionalWeightKgBy5000
     : result.carton.dimensionalWeightKgBy6000;
-  const cartonChargeBasis = Math.abs(result.carton.actualWeightKg - selectedVolumeWeight) < 1e-9
-    ? "实重＝体积重"
-    : selectedVolumeWeight > result.carton.actualWeightKg ? "按体积重计费" : "按实重计费";
+  const cartonChargeBasis = result.carton.selectedBillableWeightKg > result.carton.selectedRawBillableWeightKg + 1e-9
+    ? "不足 12kg，按最低 12kg 计费"
+    : Math.abs(result.carton.actualWeightKg - selectedVolumeWeight) < 1e-9
+      ? "实重＝体积重"
+      : selectedVolumeWeight > result.carton.actualWeightKg ? "按体积重计费" : "按实重计费";
   const storagePeriodLabel = input.storageSeason === "peak" ? "10–12月" : "1–9月";
   const storageSurchargeText = input.productCategory === "危险品"
     ? "$0.00/ft³（危险品使用独立仓储费率）"
@@ -296,6 +298,11 @@ function FbaProfitCalculator() {
     result.fees.overmaxHandlingFeeUsd > 0 ? `Overmax ${usd(result.fees.overmaxHandlingFeeUsd)}` : "",
   ].filter(Boolean);
   const handlingFeeText = `${usd(result.fees.handlingFeeUsd)}${handlingFeeParts.length > 0 ? `（${handlingFeeParts.join(" + ")}）` : ""}`;
+  const freightSurchargeText = result.selectedChannel.surchargeBreakdown.length > 0
+    ? result.selectedChannel.surchargeBreakdown
+      .map((item) => `${item.label} +¥${item.amountRmb}/箱`)
+      .join("；")
+    : "未触发附加费";
 
   return (
     <main className="fba-profit">
@@ -471,7 +478,7 @@ function FbaProfitCalculator() {
                 </div>
                 <div className="fba-profit__section fba-profit__field-grid fba-profit__field-grid--two">
                   <NumericField id="fba-profit-margin-height" label="高度包装余量" unit="cm" value={input.packMarginHeightCm} step={0.5} min={0} onChange={(value) => updateInput("packMarginHeightCm", value)} />
-                  <NumericField id="fba-profit-carton-limit" label="计划单箱毛重上限" unit="kg，最高 22.68" value={input.plannedCartonWeightLimitKg} step={0.1} min={0.1} max={22.68} onChange={(value) => updateInput("plannedCartonWeightLimitKg", value)} />
+                  <NumericField id="fba-profit-carton-limit" label="Amazon 计划单箱毛重上限" unit="kg，最高 22.68" value={input.plannedCartonWeightLimitKg} step={0.1} min={0.1} max={22.68} onChange={(value) => updateInput("plannedCartonWeightLimitKg", value)} />
                 </div>
 
                 <div className="fba-profit__table-wrap">
@@ -511,7 +518,7 @@ function FbaProfitCalculator() {
                     {freightChannels.map((channel) => <option value={channel.mode} key={channel.mode}>{FREIGHT_OPTION_LABELS[channel.mode]}</option>)}
                   </SelectField>
                 </div>
-                <div className="fba-profit__charge-grid" aria-label="整箱头程计费重量比较">
+                <div className="fba-profit__charge-grid fba-profit__charge-grid--freight" aria-label="整箱头程计费重量比较">
                   <div className="fba-profit__charge-card">
                     <span>整箱实重</span>
                     <strong>{fixed(result.carton.actualWeightKg, 2)} kg</strong>
@@ -523,15 +530,28 @@ function FbaProfitCalculator() {
                     <small>{fixed(selectedVolumeWeight * 2.20462262, 2)} lb · 外箱三边各加 1 cm 后计算</small>
                   </div>
                   <div className="fba-profit__charge-card fba-profit__charge-card--selected">
-                    <span>最终计费重</span>
+                    <span>头程计费重（最低 12kg）</span>
                     <strong>{fixed(result.carton.selectedBillableWeightKg, 2)} kg</strong>
                     <small className="fba-profit__charge-basis">{cartonChargeBasis}</small>
+                  </div>
+                  <div className={`fba-profit__charge-card${result.selectedChannel.isAccepted && result.selectedChannel.surchargeRmbPerCarton > 0 ? " fba-profit__charge-card--warn" : ""}${result.selectedChannel.isAccepted ? "" : " fba-profit__charge-card--bad"}`}>
+                    <span>头程附加费</span>
+                    <strong>{result.selectedChannel.isAccepted ? `¥${fixed(result.selectedChannel.surchargeRmbPerCarton, 0)}/箱` : "不收货"}</strong>
+                    <small>{result.selectedChannel.isAccepted ? freightSurchargeText : result.selectedChannel.rejectionReasons.join("；")}</small>
                   </div>
                 </div>
                 <p className={`fba-profit__validation ${result.carton.isCompliant ? "" : "fba-profit__validation--bad"}`.trim()} role={result.carton.isCompliant ? "status" : "alert"}>
                   Amazon 校验：{result.carton.isCompliant ? "合规" : result.carton.issues.join("、")}｜标准多件外箱上限 91.44 × 63.5 × 63.5 cm / 22.68 kg
                   {result.carton.effectiveWeightLimitKg < 22.68 && `｜当前计划毛重上限 ${fixed(result.carton.effectiveWeightLimitKg, 2)} kg`}
                 </p>
+                <p
+                  className={`fba-profit__validation ${result.selectedChannel.isAccepted ? result.selectedChannel.surchargeRmbPerCarton > 0 ? "fba-profit__validation--warn" : "" : "fba-profit__validation--bad"}`.trim()}
+                  role={result.selectedChannel.isAccepted ? "status" : "alert"}
+                >
+                  头程承运：{result.selectedChannel.isAccepted ? `可收货｜${freightSurchargeText}` : `不收货｜${result.selectedChannel.rejectionReasons.join("；")}`}
+                  ｜最长边 {fixed(result.carton.sortedDimensionsCm[0], 1)}cm｜第二长边 {fixed(result.carton.sortedDimensionsCm[1], 1)}cm｜长＋围长 {fixed(result.carton.lengthPlusGirthCm, 1)}cm
+                </p>
+                <p className="fba-profit__hint">承运规则按每箱判断并累加：22.3–30kg +¥240，&gt;30–40kg +¥260；265–&lt;320cm +¥140；最长边 120–&lt;200cm +¥140；第二长边 ≥75cm +¥140。计费重 &gt;40kg、长＋围长 ≥320cm 或最长边 ≥200cm 时不收货。</p>
               </div>
           </section>
 
@@ -582,7 +602,9 @@ function FbaProfitCalculator() {
                 <div className="fba-profit__stats">
                   <div className="fba-profit__stat"><span>佣金税率</span><strong>{fixed(input.referralRate * 100, 0)}%</strong></div>
                   <div className="fba-profit__stat"><span>采购成本（折 USD）</span><strong>{usd(result.fees.cogsUsd)}</strong></div>
-                  <div className="fba-profit__stat"><span>头程运费（折 USD）</span><strong>{usd(result.selectedChannel.freightUsd)}</strong></div>
+                  <div className="fba-profit__stat"><span>基础头程运费（单件）</span><strong>{result.selectedChannel.isAccepted ? usd(result.selectedChannel.baseFreightUsd) : "不收货"}</strong></div>
+                  <div className="fba-profit__stat"><span>头程附加费分摊（单件）</span><strong>{result.selectedChannel.isAccepted ? `${usd(result.selectedChannel.surchargeUsdPerUnit)}（¥${fixed(result.selectedChannel.surchargeRmbPerCarton, 0)}/箱）` : "—"}</strong></div>
+                  <div className="fba-profit__stat fba-profit__stat--total"><span>头程运费合计（单件）</span><strong>{result.selectedChannel.isAccepted ? usd(result.selectedChannel.freightUsd) : "不可承运"}</strong></div>
                   <div className="fba-profit__stat"><span>每单退货损失（手动）</span><strong>{usd(result.fees.returnLossUsd)}</strong></div>
                 </div>
 
@@ -590,20 +612,22 @@ function FbaProfitCalculator() {
                 <div className="fba-profit__margin-grid">
                   {freightChannels.map((channel) => {
                     const channelResult = result.channels[channel.mode];
-                    const tone = marginTone(channelResult.marginPct);
+                    const tone = channelResult.isAccepted ? marginTone(channelResult.marginPct ?? 0) : "bad";
                     const selected = channel.mode === input.selectedFreightMode;
                     return (
-                      <article className={`fba-profit__margin-card fba-profit__margin-card--${tone}${selected ? " fba-profit__margin-card--selected" : ""}`} key={channel.mode}>
+                      <article className={`fba-profit__margin-card fba-profit__margin-card--${tone}${selected ? " fba-profit__margin-card--selected" : ""}${channelResult.isAccepted ? "" : " fba-profit__margin-card--unavailable"}`} key={channel.mode}>
                         <span>{channel.label}</span>
-                        <strong>{fixed(channelResult.marginPct, 1)}%</strong>
-                        <small>净利润 {usd(channelResult.netProfitUsd)} / 件</small>
+                        <strong>{channelResult.isAccepted ? `${fixed(channelResult.marginPct, 1)}%` : "不收货"}</strong>
+                        <small>{channelResult.isAccepted
+                          ? `净利润 ${usd(channelResult.netProfitUsd)} / 件 · 附加 ¥${fixed(channelResult.surchargeRmbPerCarton, 0)}/箱`
+                          : channelResult.rejectionReasons.join("；")}</small>
                       </article>
                     );
                   })}
                 </div>
 
                 <div className="fba-profit__note">
-                  <strong>假设与限制：</strong>基础配送费按所选版本测算：2026 旺季版有效至 2027-01-14，2027 新 Size Tier 与多数新费率从 2027-01-15 生效，Small / Medium Oversize 更正后费率从 2027-02-17 生效；3.5% fuel and logistics-related surcharge 单独叠加，Oversize / Overmax 处理费不并入该附加费基数。仓储费与入库配置费仍沿用当前 2026 模型，本次未升级为 2027 Storage 规则；AGL 两个公司自有渠道按免收独立入库配置费处理。原第三方工具只作为页面字段与交互参考，不再作为费率依据。广告费按原售价比例扣除，Coupon 先折减售价；每单退货损失金额为手动填写的平均摊销损失，直接从单件利润中扣除。头程价格、Amazon 账单、低库存费、SIPP、锂电池及其他独立费用可能改变实际利润，请以承运商报价和 Seller Central 账单为准。来源：
+                  <strong>假设与限制：</strong>头程计费重取整箱实重、渠道体积重和 12kg 三者最大值；附加费按每个外箱累计后，再按装箱数和汇率分摊到单件。达到计费重、长＋围长或最长边拒收线时，对应渠道不再输出运费与利润。该头程规则为本工具采用的物流报价口径，不等同于 Amazon 标准多件外箱校验，实际费用以承运商复核为准。基础配送费按所选版本测算：2026 旺季版有效至 2027-01-14，2027 新 Size Tier 与多数新费率从 2027-01-15 生效，Small / Medium Oversize 更正后费率从 2027-02-17 生效；3.5% fuel and logistics-related surcharge 单独叠加，Oversize / Overmax 处理费不并入该附加费基数。仓储费与入库配置费仍沿用当前 2026 模型；AGL 两个公司自有渠道按免收独立入库配置费处理。广告费按原售价比例扣除，Coupon 先折减售价；每单退货损失金额为手动填写的平均摊销损失，直接从单件利润中扣除。来源：
                   <a href={AMAZON_FBA_SOURCE_URL} target="_blank" rel="noreferrer">Amazon US FBA 官方费率</a>、
                   <a href={AMAZON_SIZE_TIER_SOURCE_URL} target="_blank" rel="noreferrer">Amazon Size Tier</a>、
                   <a href={AMAZON_HANDLING_FEE_SOURCE_URL} target="_blank" rel="noreferrer">Amazon Oversize handling fees</a>；

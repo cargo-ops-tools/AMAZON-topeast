@@ -3,6 +3,7 @@ import {
   DEFAULT_FBA_PROFIT_INPUT,
   FREIGHT_MODES,
   calculateFbaProfit,
+  evaluateFreightCartonRule,
   type FbaProfitInput,
 } from "./fbaProfit";
 
@@ -43,15 +44,19 @@ describe("FBA profit engine", () => {
     expect(result.fees.selectedFbaTotalUsd).toBeCloseTo(8.753736309187477, 10);
 
     expect(result.carton.unitCount).toBe(6);
-    expect(result.carton.dimensionsCm).toEqual([40, 46.5, 42]);
+    expect(result.carton.dimensionsCm).toEqual([38.5, 44.5, 37.5]);
     expect(result.carton.actualWeightKg).toBeCloseTo(8.5, 10);
-    expect(result.carton.dimensionalWeightKgBy6000).toBeCloseTo(13.957083333333333, 10);
-    expect(result.carton.dimensionalWeightKgBy5000).toBeCloseTo(16.7485, 10);
+    expect(result.carton.dimensionalWeightKgBy6000).toBeCloseTo(11.532354166666666, 10);
+    expect(result.carton.dimensionalWeightKgBy5000).toBeCloseTo(13.838825, 10);
+    expect(result.carton.selectedRawBillableWeightKg).toBeCloseTo(11.532354166666666, 10);
+    expect(result.carton.selectedBillableWeightKg).toBe(12);
 
     expect(FREIGHT_MODES).toHaveLength(7);
-    expect(result.selectedChannel.freightUsd).toBeCloseTo(4.098274410774411, 10);
-    expect(result.selectedChannel.netProfitUsd).toBeCloseTo(8.10617201435806, 10);
-    expect(result.selectedChannel.marginPct).toBeCloseTo(17.625944801822264, 10);
+    expect(result.selectedChannel.baseFreightUsd).toBeCloseTo(3.5236081747709656, 10);
+    expect(result.selectedChannel.surchargeRmbPerCarton).toBe(0);
+    expect(result.selectedChannel.freightUsd).toBeCloseTo(3.5236081747709656, 10);
+    expect(result.selectedChannel.netProfitUsd).toBeCloseTo(8.680838250361505, 10);
+    expect(result.selectedChannel.marginPct).toBeCloseTo(18.87549086836596, 10);
   });
 
   it("keeps cm/in and g/kg/lb inputs economically equivalent", () => {
@@ -81,8 +86,8 @@ describe("FBA profit engine", () => {
       expect(result.unit.sizeTier).toBe(baseline.unit.sizeTier);
       expect(result.unit.billableWeightLb).toBeCloseTo(baseline.unit.billableWeightLb, 9);
       expect(result.fees.fulfillmentFeeUsd).toBeCloseTo(baseline.fees.fulfillmentFeeUsd, 9);
-      expect(result.selectedChannel.freightUsd).toBeCloseTo(baseline.selectedChannel.freightUsd, 9);
-      expect(result.selectedChannel.netProfitUsd).toBeCloseTo(baseline.selectedChannel.netProfitUsd, 9);
+      expect(result.selectedChannel.freightUsd).toBeCloseTo(baseline.selectedChannel.freightUsd!, 9);
+      expect(result.selectedChannel.netProfitUsd).toBeCloseTo(baseline.selectedChannel.netProfitUsd!, 9);
     }
   });
 
@@ -150,9 +155,9 @@ describe("FBA profit engine", () => {
 
     expect(withReturnLoss.fees.returnLossUsd).toBe(2.5);
     expect(withReturnLoss.channels.default_sea.netProfitUsd)
-      .toBeCloseTo(baseline.channels.default_sea.netProfitUsd - 2.5, 10);
+      .toBeCloseTo(baseline.channels.default_sea.netProfitUsd! - 2.5, 10);
     expect(withReturnLoss.channels.west_air.netProfitUsd)
-      .toBeCloseTo(baseline.channels.west_air.netProfitUsd - 2.5, 10);
+      .toBeCloseTo(baseline.channels.west_air.netProfitUsd! - 2.5, 10);
   });
 
   it("uses dangerous-goods storage rates without utilization surcharge stacking", () => {
@@ -185,17 +190,18 @@ describe("FBA profit engine", () => {
     const result = calculateFbaProfit(DEFAULT_FBA_PROFIT_INPUT);
 
     expect(result.channels.express.volumeDivisor).toBe(5000);
-    expect(result.channels.express.billableCartonWeightKg).toBeCloseTo(16.7485, 10);
+    expect(result.channels.express.billableCartonWeightKg).toBeCloseTo(13.838825, 10);
     expect(result.channels.express.freightUsd)
-      .toBeCloseTo(97 * 16.7485 / 6 / 7.095, 10);
+      .toBeCloseTo(97 * 13.838825 / 6 / 7.095, 10);
 
     for (const mode of ["default_sea", "sea", "fastsea", "west_air", "own", "own_fast"] as const) {
       expect(result.channels[mode].volumeDivisor).toBe(6000);
-      expect(result.channels[mode].billableCartonWeightKg)
-        .toBeCloseTo(13.957083333333333, 10);
+      expect(result.channels[mode].rawBillableCartonWeightKg)
+        .toBeCloseTo(11.532354166666666, 10);
+      expect(result.channels[mode].billableCartonWeightKg).toBe(12);
     }
     expect(result.channels.west_air.freightUsd)
-      .toBeCloseTo(60 * 13.957083333333333 / 6 / 7.095, 10);
+      .toBeCloseTo(60 * 12 / 6 / 7.095, 10);
   });
 
   it("reports oversize, overweight and invalid carton-plan issues", () => {
@@ -234,7 +240,7 @@ describe("FBA profit engine", () => {
     expect(result.validation.isCalculable).toBe(false);
     expect(result.validation.errors).toContain("请按最长边 ≥ 次长边 ≥ 最短边的顺序填写单品尺寸");
     expect(result.unit.dimensionsCm).toEqual([12, 38, 22]);
-    expect(result.carton.dimensionsCm).toEqual([14, 78.5, 72]);
+    expect(result.carton.dimensionsCm).toEqual([12.5, 76.5, 67.5]);
   });
 
   it("returns finite outputs and validation errors for zero and invalid values", () => {
@@ -266,5 +272,124 @@ describe("FBA profit engine", () => {
     expect(result.validation.warnings.length).toBeGreaterThan(0);
     expect(result.selectedChannel.marginPct).toBe(0);
     expectAllNumbersFinite(result);
+  });
+});
+
+describe("first-mile carton surcharges", () => {
+  it.each([
+    [22.299, 0, true],
+    [22.3, 240, true],
+    [30, 240, true],
+    [30.001, 260, true],
+    [40, 260, true],
+    [40.001, 0, false],
+  ] as const)("applies the weight boundary at %skg", (weightKg, expectedSurcharge, accepted) => {
+    const result = evaluateFreightCartonRule(weightKg, [10, 10, 10]);
+
+    expect(result.isAccepted).toBe(accepted);
+    expect(result.surchargeRmbPerCarton).toBe(expectedSurcharge);
+    expect(result.rejectionReasons.length > 0).toBe(!accepted);
+  });
+
+  it.each([
+    [[100, 49.9995, 32.5], 0, true],
+    [[100, 50, 32.5], 140, true],
+    [[100, 60, 49.9995], 140, true],
+    [[100, 60, 50], 0, false],
+  ] as const)("applies the length-plus-girth boundary for %j", (dimensionsCm, expectedSurcharge, accepted) => {
+    const result = evaluateFreightCartonRule(12, dimensionsCm);
+
+    expect(result.isAccepted).toBe(accepted);
+    expect(result.surchargeRmbPerCarton).toBe(expectedSurcharge);
+  });
+
+  it.each([
+    [[119.999, 10, 10], 0, true],
+    [[120, 10, 10], 140, true],
+    [[199.999, 10, 10], 140, true],
+    [[200, 10, 10], 0, false],
+  ] as const)("applies the longest-side boundary for %j", (dimensionsCm, expectedSurcharge, accepted) => {
+    const result = evaluateFreightCartonRule(12, dimensionsCm);
+
+    expect(result.isAccepted).toBe(accepted);
+    expect(result.surchargeRmbPerCarton).toBe(expectedSurcharge);
+  });
+
+  it("starts the independent second-longest-side surcharge at 75cm", () => {
+    expect(evaluateFreightCartonRule(12, [100, 74.999, 5]).surchargeRmbPerCarton).toBe(0);
+    expect(evaluateFreightCartonRule(12, [100, 75, 5]).surchargeRmbPerCarton).toBe(140);
+  });
+
+  it("stacks all four applicable surcharges", () => {
+    const result = evaluateFreightCartonRule(35, [130, 75, 10]);
+
+    expect(result.isAccepted).toBe(true);
+    expect(result.surchargeBreakdown.map((item) => item.code)).toEqual([
+      "over-weight",
+      "over-girth",
+      "longest-side",
+      "second-longest-side",
+    ]);
+    expect(result.surchargeRmbPerCarton).toBe(680);
+  });
+
+  it("allocates each carton surcharge across the packed units", () => {
+    const result = calculateFbaProfit({
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      length: 5,
+      width: 5,
+      height: 5,
+      weight: 2.23,
+      weightUnit: "kg",
+      packCountLength: 2,
+      packCountWidth: 5,
+      packCountHeight: 1,
+      cartonTareKg: 0,
+      packMarginLengthCm: 0,
+      packMarginWidthCm: 0,
+      packMarginHeightCm: 0,
+    });
+
+    expect(result.carton.unitCount).toBe(10);
+    expect(result.selectedChannel.billableCartonWeightKg).toBeCloseTo(22.3, 10);
+    expect(result.selectedChannel.surchargeRmbPerCarton).toBe(240);
+    expect(result.selectedChannel.surchargeUsdPerUnit).toBeCloseTo(240 / 10 / 7.095, 10);
+    expect(result.selectedChannel.freightUsd).toBeCloseTo((12.5 * 22.3 + 240) / 10 / 7.095, 10);
+  });
+
+  it("can accept a ÷6000 channel while rejecting the same carton at ÷5000", () => {
+    const input: FbaProfitInput = {
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      length: 100,
+      width: 50,
+      height: 40,
+      weight: 1,
+      weightUnit: "kg",
+      packCountLength: 1,
+      packCountWidth: 1,
+      packCountHeight: 1,
+      cartonTareKg: 0,
+      packMarginLengthCm: 0,
+      packMarginWidthCm: 0,
+      packMarginHeightCm: 0,
+    };
+    const result = calculateFbaProfit(input);
+
+    expect(result.channels.default_sea.billableCartonWeightKg).toBeCloseTo(35.1985, 10);
+    expect(result.channels.default_sea.isAccepted).toBe(true);
+    expect(result.channels.default_sea.surchargeRmbPerCarton).toBe(400);
+    expect(result.channels.express.billableCartonWeightKg).toBeCloseTo(42.2382, 10);
+    expect(result.channels.express.isAccepted).toBe(false);
+    expect(result.channels.express.freightUsd).toBeNull();
+    expect(result.channels.express.marginPct).toBeNull();
+
+    const selectedExpress = calculateFbaProfit({ ...input, selectedFreightMode: "express" });
+    expect(selectedExpress.validation.isCalculable).toBe(false);
+    expect(selectedExpress.validation.errors).toContain(
+      "当前头程渠道不收货：计费重 42.24kg 超过 40kg",
+    );
+    expect(selectedExpress.selectedChannel.freightUsd).toBeNull();
+    expect(selectedExpress.selectedChannel.netProfitUsd).toBeNull();
+    expect(selectedExpress.selectedChannel.marginPct).toBeNull();
   });
 });

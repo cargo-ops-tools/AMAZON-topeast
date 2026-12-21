@@ -229,6 +229,8 @@
   gap: 8px;
 }
 
+.fba-profit__charge-grid--freight { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
 .fba-profit__charge-card {
   min-width: 0;
   padding: 10px;
@@ -238,6 +240,10 @@
 }
 
 .fba-profit__charge-card--selected { background: var(--fba-accent-soft); border-color: #6e9d83; }
+.fba-profit__charge-card--warn { background: #fff8e7; border-color: #e0b869; }
+.fba-profit__charge-card--bad { background: var(--fba-danger-soft); border-color: #ecc8c4; }
+.fba-profit__charge-card--warn strong { color: var(--fba-warn); }
+.fba-profit__charge-card--bad strong { color: var(--fba-danger); }
 .fba-profit__charge-card span, .fba-profit__charge-card strong, .fba-profit__charge-card small { display: block; }
 .fba-profit__charge-card span { color: #6c7972; font-size: 11px; }
 .fba-profit__charge-card strong { margin-top: 5px; font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -268,6 +274,7 @@
 }
 
 .fba-profit__validation--bad { color: var(--fba-danger); background: var(--fba-danger-soft); border-color: #ecc8c4; }
+.fba-profit__validation--warn { color: #8d570f; background: #fff8e7; border-color: #e0b869; }
 
 .fba-profit__sticky { grid-area: results; min-width: 0; align-self: start; }
 .fba-profit__result-body { padding: 16px; }
@@ -305,6 +312,8 @@
 .fba-profit__margin-card--good strong { color: var(--fba-good); }
 .fba-profit__margin-card--warn strong { color: var(--fba-warn); }
 .fba-profit__margin-card--bad strong { color: var(--fba-danger); }
+.fba-profit__margin-card--unavailable { background: var(--fba-danger-soft); border-color: #ecc8c4; }
+.fba-profit__margin-card--unavailable small { color: var(--fba-danger); }
 
 .fba-profit__note {
   margin-top: 14px;
@@ -353,7 +362,8 @@
   .fba-profit__field input,
   .fba-profit__field select { height: 44px; font-size: 16px; }
   .fba-profit__segment { min-height: 44px; }
-  .fba-profit__charge-grid { grid-template-columns: 1fr; }
+  .fba-profit__charge-grid,
+  .fba-profit__charge-grid--freight { grid-template-columns: 1fr; }
   .fba-profit__margin-grid { grid-template-columns: 1fr; }
   .fba-profit__stat { align-items: flex-start; flex-direction: column; gap: 3px; }
   .fba-profit__stat strong { max-width: 100%; text-align: left; }

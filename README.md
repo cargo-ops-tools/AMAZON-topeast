@@ -15,8 +15,8 @@
 - 可调整的 fuel and logistics-related surcharge（默认 3.5%，在基础配送费上单独叠加）
 - 2027 Flat product、Overhang handling fees，以及 2026 有效期内的 Overmax handling fee
 - 2027 Low-Price FBA 资格限制：被排除的低价商品按 $10–$50 档费率计算
-- 手动指定三个方向装箱数量、外箱重量/余量与 Amazon 箱规校验
-- 默认普船、普船、快船、美西空运、快递及两个 AGL 渠道的头程与利润率对比
+- 手动指定三个方向装箱数量、外箱重量/余量与 Amazon 箱规校验；默认包装余量为长 0.5cm、宽 0.5cm、高 1.5cm
+- 默认普船、普船、快船、美西空运、快递及两个 AGL 渠道的头程与利润率对比；头程计费重不足 12kg 按 12kg，并计入超周长、超重和超长附加费
 - 2026 月仓储费、Storage Utilization Surcharge 与危险品费率
 - 老化库存附加费、最低每件费、移除费与批量清货净回收
 - 最多 24 个月库存递减推演和继续销售/促销/移除/清货建议
@@ -36,6 +36,7 @@
 - 3.5% fuel and logistics-related surcharge 从 2026-04-17 起适用，本模型将其单独叠加在基础配送费上，不对 Oversize / Overmax handling fee 再加该比例。
 - 2027 年起 Automotive、Compact Appliances、Computers、Musical Instruments and AV Production、Media 五类售价低于 $10 的商品不再适用 Low-Price FBA，应按 $10–$50 档费率测算；其他符合资格的低价商品仍使用 `<$10` 档。
 - 本次只更新 FBA 配送费相关规则。仓储费、Storage Utilization Surcharge 与入库配置费仍沿用当前 2026 固定模型，头程渠道费率也为前端固定规则；规划 2027 利润时需单独复核 Storage 等其他费用，实际费用以 Seller Central 账单和物流商报价为准。
+- 头程计费重取整箱实重、渠道体积重与 12kg 的最大值。附加费以每个外箱为单位独立累计：22.3–30kg 加收 ¥240，>30–40kg 加收 ¥260；长＋围长 265–<320cm、最长边 120–<200cm、第二长边 ≥75cm 各加收 ¥140。计费重 >40kg、长＋围长 ≥320cm 或最长边 ≥200cm 时标记为不收货，不再输出对应渠道利润。附加费按装箱数和汇率分摊到单件。
 - Coupon 按售价比例折减后再计算佣金；每单退货损失金额由用户手动填写，表示已将退货率、退货处理费和不可售损耗等摊销到每个销售订单后的平均 USD 损失，并直接从单件利润中扣除。
 - 两个 AGL 公司自有渠道按参考工具口径免计独立入库配置费；其余渠道计入。
 
