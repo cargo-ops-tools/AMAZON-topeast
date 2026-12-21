@@ -324,25 +324,24 @@ export function calculateFulfillmentRate(input: FulfillmentRateInput): Fulfillme
   const [longestIn, middleIn, shortestIn] = input.dimensionsIn;
   const lengthPlusGirthIn = longestIn + 2 * (middleIn + shortestIn);
   const rawDimensionalWeightLb = longestIn * middleIn * shortestIn / 139;
-  const smallDeterminationWeightLb = Math.max(input.actualWeightLb, rawDimensionalWeightLb);
+  const rawDeterminationWeightLb = Math.max(input.actualWeightLb, rawDimensionalWeightLb);
   const tiers = input.period === "2026-peak" ? SIZE_TIERS_2026 : SIZE_TIERS_2027;
-  const smallTier = tiers[0];
-  const isSmallStandard = matchesTier(
-    smallTier,
-    smallDeterminationWeightLb,
+  const standardTier = tiers.slice(0, 2).find((candidate) => matchesTier(
+    candidate,
+    rawDeterminationWeightLb,
     input.dimensionsIn,
     lengthPlusGirthIn,
-  );
-  const dimensionalDimensionsIn: [number, number, number] = isSmallStandard
+  ));
+  // Amazon's 2-inch minimum applies to Bulky and Oversize, not Large standard-size.
+  const dimensionalDimensionsIn: [number, number, number] = standardTier
     ? [longestIn, middleIn, shortestIn]
     : [longestIn, Math.max(2, middleIn), Math.max(2, shortestIn)];
   const dimensionalWeightLb = dimensionalDimensionsIn[0]
     * dimensionalDimensionsIn[1]
     * dimensionalDimensionsIn[2] / 139;
   const determinationWeightLb = Math.max(input.actualWeightLb, dimensionalWeightLb);
-  const tier = isSmallStandard
-    ? smallTier
-    : tiers.slice(1).find((candidate) => matchesTier(
+  const tier = standardTier
+    ?? tiers.slice(2).find((candidate) => matchesTier(
       candidate,
       determinationWeightLb,
       input.dimensionsIn,

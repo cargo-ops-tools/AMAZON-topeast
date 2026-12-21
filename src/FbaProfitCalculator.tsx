@@ -380,7 +380,7 @@ function FbaProfitCalculator() {
                     <small className="fba-profit__charge-basis">{WEIGHT_BASIS_LABELS[result.unit.weightBasis]}</small>
                   </div>
                 </div>
-                <p className="fba-profit__hint">FBA 先根据单品包装尺寸和重量确定 Size Tier，再按该 Size Tier 的规则选择实重或体积重；Large standard、Bulky 与 Oversize 的次长边和最短边不足 2 inch 时，体积重均按 2 inch 计算。</p>
+                <p className="fba-profit__hint">FBA 先根据单品包装尺寸和重量确定 Size Tier，再按该 Size Tier 的规则选择实重或体积重；Large standard 按实际三边计算，只有 Bulky 与 Oversize 的次长边和最短边不足 2 inch 时才按 2 inch 计算。</p>
               </div>
             </section>
 

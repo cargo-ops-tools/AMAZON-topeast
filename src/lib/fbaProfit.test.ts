@@ -59,6 +59,26 @@ describe("FBA profit engine", () => {
     expect(result.selectedChannel.marginPct).toBeCloseTo(18.87549086836596, 10);
   });
 
+  it("uses the unpadded dimensions for a thin Large standard product", () => {
+    const result = calculateFbaProfit({
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      length: 28,
+      width: 21,
+      height: 2.4,
+      dimensionUnit: "cm",
+      weight: 195,
+      weightUnit: "g",
+      priceUsd: 45.99,
+    });
+
+    expect(result.unit.sizeTier).toBe("Large standard-size");
+    expect(result.unit.dimensionalWeightLb).toBeCloseTo(0.619545, 6);
+    expect(result.unit.billableWeightLb).toBeCloseTo(0.619545, 6);
+    expect(result.fees.fulfillmentBeforeFuelUsd).toBeCloseTo(4.26, 10);
+    expect(result.fees.fuelSurchargeUsd).toBeCloseTo(0.1491, 10);
+    expect(result.fees.fulfillmentFeeUsd).toBeCloseTo(4.4091, 10);
+  });
+
   it("keeps cm/in and g/kg/lb inputs economically equivalent", () => {
     const baseline = calculateFbaProfit(DEFAULT_FBA_PROFIT_INPUT);
     const variants: FbaProfitInput[] = [

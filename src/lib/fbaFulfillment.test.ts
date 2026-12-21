@@ -148,7 +148,58 @@ describe("Amazon US FBA fulfillment rate cards", () => {
 });
 
 describe("Amazon US FBA dimensional and handling rules", () => {
-  it("uses a 2 inch minimum for the median and shortest sides outside Small standard", () => {
+  it("keeps the actual dimensions for Amazon's published thin Large standard example", () => {
+    const result = calculate({
+      dimensionsIn: [13, 9, 0.85],
+      actualWeightLb: 0.5,
+    });
+
+    expect(result.sizeTier).toBe("Large standard-size");
+    expect(result.dimensionalDimensionsIn).toEqual([13, 9, 0.85]);
+    expect(result.dimensionalWeightLb).toBeCloseTo(13 * 9 * 0.85 / 139, 10);
+    expect(result.billableWeightLb).toBeCloseTo(13 * 9 * 0.85 / 139, 10);
+    expect(result.baseFeeUsd).toBeCloseTo(4.26, 10);
+  });
+
+  it("reproduces the reported 28 x 21 x 2.4 cm Large standard case", () => {
+    const dimensionsIn = [28 / 2.54, 21 / 2.54, 2.4 / 2.54] as const;
+    const result = calculate({
+      dimensionsIn,
+      actualWeightLb: 0.195 / 0.45359237,
+      priceUsd: 45.99,
+    });
+
+    expect(result.sizeTier).toBe("Large standard-size");
+    expect(result.dimensionalDimensionsIn).toEqual(dimensionsIn);
+    expect(result.dimensionalWeightLb).toBeCloseTo(0.619544659471124, 10);
+    expect(result.billableWeightLb).toBeCloseTo(0.619544659471124, 10);
+    expect(result.baseFeeUsd).toBeCloseTo(4.26, 10);
+  });
+
+  it("keeps Large standard at 20 lb and moves 20.01 lb into Bulky", () => {
+    const largeStandard = calculate({
+      dimensionsIn: [10, 5, 1],
+      actualWeightLb: 20,
+    });
+    const bulky = calculate({
+      dimensionsIn: [10, 5, 1],
+      actualWeightLb: 20.01,
+    });
+
+    expect(largeStandard.sizeTier).toBe("Large standard-size");
+    expect(largeStandard.dimensionalDimensionsIn).toEqual([10, 5, 1]);
+    expect(bulky.sizeTier).toBe("Small bulky");
+    expect(bulky.dimensionalDimensionsIn).toEqual([10, 5, 2]);
+  });
+
+  it("keeps the exact 0.75 inch Small standard boundary", () => {
+    expect(calculate({ dimensionsIn: [10, 5, 0.75] }).sizeTier)
+      .toBe("Small standard-size");
+    expect(calculate({ dimensionsIn: [10, 5, 0.7501] }).sizeTier)
+      .toBe("Large standard-size");
+  });
+
+  it("uses a 2 inch minimum for the median and shortest sides in Bulky and Oversize", () => {
     const result = calculate({
       dimensionsIn: [40, 25, 1],
       actualWeightLb: 4.5,

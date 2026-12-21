@@ -10,7 +10,7 @@
 - 销售推广计划（可增减月份，滚动推演销量、广告、成本、月利润与资金缺口，支持导出含固定参数与公式的 Excel）
 - 链接经营评分（六维 100 分、S/A/B/C 链接规划 + Review/Rating 情景推演）
 - 货物申报金额（40HQ 装箱排布与单件申报金额）
-- 单位标准化、2026/2027 Size Tier、Shipping Weight、体积重诊断；Large standard、Bulky 与 Oversize 体积重按次长边和最短边至少 2 inch 计算
+- 单位标准化、2026/2027 Size Tier、Shipping Weight、体积重诊断；Large standard 按实际三边计算，Bulky 与 Oversize 才将次长边和最短边按至少 2 inch 计算
 - 2026 Holiday Peak 与 2027 普通商品、服装、危险品配送费；单独保留 2027-01-15 至 02-16 的 Small / Medium Oversize 过渡费率
 - 可调整的 fuel and logistics-related surcharge（默认 3.5%，在基础配送费上单独叠加）
 - 2027 Flat product、Overhang handling fees，以及 2026 有效期内的 Overmax handling fee
@@ -31,7 +31,7 @@
 
 - 页面字段与交互参考并组件化合并自 [rughouse-fba-tools/fba-calculator](https://github.com/rughouse-fba-tools/fba-calculator/tree/70fe5b9004425a777f80f743d29f427fca37964b)，固定参考版本为 `70fe5b9004425a777f80f743d29f427fca37964b`；业务费率以 Amazon 官方规则为准，不沿用原站旧费率。
 - 配送费支持三个明确版本：2026 Holiday Peak（2026-10-15 至 2027-01-14）、2027 过渡版（2027-01-15 至 02-16）和 2027 当前已公布版（2027-02-17 至 10-14）。Amazon 尚未公布 2027-10-15 起的 Holiday Peak 费率，模型不会自动套用 2026 旺季费率。
-- 2027-01-15 起 Bulky 拆分为四档，原 Extra-large 改为六档 Oversize；Small / Medium Oversize 的更正后费率从 2027-02-17 生效。Large standard、Bulky 与 Oversize 的体积重计算将次长边和最短边分别按不低于 2 inch 处理。
+- 2027-01-15 起 Bulky 拆分为四档，原 Extra-large 改为六档 Oversize；Small / Medium Oversize 的更正后费率从 2027-02-17 生效。Large standard 体积重使用实际三边，只有 Bulky 与 Oversize 才将次长边和最短边分别按不低于 2 inch 处理。
 - 2027 Oversize 商品可能同时产生 Flat product 和 Overhang handling fees；2026 Holiday Peak 期间符合条件的 Extra-large 商品计入 Overmax handling fee。处理费与基础配送费分开显示。
 - 3.5% fuel and logistics-related surcharge 从 2026-04-17 起适用，本模型将其单独叠加在基础配送费上，不对 Oversize / Overmax handling fee 再加该比例。
 - 2027 年起 Automotive、Compact Appliances、Computers、Musical Instruments and AV Production、Media 五类售价低于 $10 的商品不再适用 Low-Price FBA，应按 $10–$50 档费率测算；其他符合资格的低价商品仍使用 `<$10` 档。
