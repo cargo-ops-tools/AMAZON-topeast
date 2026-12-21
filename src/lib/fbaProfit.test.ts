@@ -21,7 +21,7 @@ function expectAllNumbersFinite(value: unknown): void {
 }
 
 describe("FBA profit engine", () => {
-  it("reproduces the reference page default calculation", () => {
+  it("calculates the default product with the latest published 2027 fulfillment fees", () => {
     const result = calculateFbaProfit(DEFAULT_FBA_PROFIT_INPUT);
 
     expect(result.validation.errors).toEqual([]);
@@ -36,10 +36,11 @@ describe("FBA profit engine", () => {
     expect(result.storage.utilizationSurchargeRateUsdPerCubicFoot).toBe(0);
     expect(result.storage.feeUsdPerUnitPerMonth).toBeCloseTo(0.2763363091874788, 10);
     expect(result.fees.inboundFeeUsd).toBe(0.57);
-    expect(result.fees.fulfillmentBeforeFuelUsd).toBeCloseTo(7.45, 10);
-    expect(result.fees.fuelSurchargeUsd).toBeCloseTo(0.26075, 10);
-    expect(result.fees.fulfillmentFeeUsd).toBeCloseTo(7.71075, 10);
-    expect(result.fees.selectedFbaTotalUsd).toBeCloseTo(8.557086309187477, 10);
+    expect(result.fees.fulfillmentBeforeFuelUsd).toBeCloseTo(7.64, 10);
+    expect(result.fees.fuelSurchargeUsd).toBeCloseTo(0.2674, 10);
+    expect(result.fees.handlingFeeUsd).toBe(0);
+    expect(result.fees.fulfillmentFeeUsd).toBeCloseTo(7.9074, 10);
+    expect(result.fees.selectedFbaTotalUsd).toBeCloseTo(8.753736309187477, 10);
 
     expect(result.carton.unitCount).toBe(6);
     expect(result.carton.dimensionsCm).toEqual([40, 46.5, 42]);
@@ -49,8 +50,8 @@ describe("FBA profit engine", () => {
 
     expect(FREIGHT_MODES).toHaveLength(7);
     expect(result.selectedChannel.freightUsd).toBeCloseTo(4.098274410774411, 10);
-    expect(result.selectedChannel.netProfitUsd).toBeCloseTo(8.30282201435806, 10);
-    expect(result.selectedChannel.marginPct).toBeCloseTo(18.05353775681248, 10);
+    expect(result.selectedChannel.netProfitUsd).toBeCloseTo(8.10617201435806, 10);
+    expect(result.selectedChannel.marginPct).toBeCloseTo(17.625944801822264, 10);
   });
 
   it("keeps cm/in and g/kg/lb inputs economically equivalent", () => {
@@ -101,6 +102,43 @@ describe("FBA profit engine", () => {
     expect(result.channels.own.fbaTotalUsd).toBeCloseTo(aglFbaTotal, 10);
     expect(result.channels.default_sea.fbaTotalUsd - result.channels.own.fbaTotalUsd)
       .toBeCloseTo(0.57, 10);
+  });
+
+  it("keeps exact inbound-placement weight caps in the preceding up-to bracket", () => {
+    const smallOnePound = calculateFbaProfit({
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      length: 10,
+      width: 5,
+      height: 0.5,
+      dimensionUnit: "in",
+      weight: 1,
+      weightUnit: "lb",
+    });
+    const largeTwentyPounds = calculateFbaProfit({
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      length: 10,
+      width: 5,
+      height: 1,
+      dimensionUnit: "in",
+      weight: 20,
+      weightUnit: "lb",
+    });
+    const bulkyFiftyPounds = calculateFbaProfit({
+      ...DEFAULT_FBA_PROFIT_INPUT,
+      length: 20,
+      width: 15,
+      height: 10,
+      dimensionUnit: "in",
+      weight: 50,
+      weightUnit: "lb",
+    });
+
+    expect(smallOnePound.unit.sizeTier).toBe("Small standard-size");
+    expect(smallOnePound.fees.inboundFeeUsd).toBe(0.24);
+    expect(largeTwentyPounds.unit.sizeTier).toBe("Large standard-size");
+    expect(largeTwentyPounds.fees.inboundFeeUsd).toBe(1.225);
+    expect(bulkyFiftyPounds.unit.sizeTier).toBe("Small bulky");
+    expect(bulkyFiftyPounds.fees.inboundFeeUsd).toBe(5.375);
   });
 
   it("deducts the manually entered return loss directly from every channel", () => {

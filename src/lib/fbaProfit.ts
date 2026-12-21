@@ -1,29 +1,33 @@
+import { calculateFulfillmentRate } from "./fbaFulfillment";
+import type {
+  FbaProductCategory,
+  FulfillmentFeePeriod,
+  SizeTierCategory,
+  SizeTierName,
+  WeightBasis,
+} from "./fbaFulfillment";
+
+export type {
+  FbaProductCategory,
+  FulfillmentFeePeriod,
+  SizeTierCategory,
+  SizeTierName,
+  WeightBasis,
+} from "./fbaFulfillment";
+
 /**
  * FBA 利润测算纯计算引擎。
- * 来源（固定版本 70fe5b9004425a777f80f743d29f427fca37964b）：
- * https://raw.githubusercontent.com/rughouse-fba-tools/fba-calculator/70fe5b9004425a777f80f743d29f427fca37964b/index.html
- *
- * 口径：2026 US FBA Size Tier、配送费、仓储费、入库配置费、
- * 整箱头程计费重，以及 7 个头程渠道的单件利润。
+ * 配送费和 Size Tier 以 Amazon US 官方 2026/2027 规则为准；原页面仅保留为字段与交互参考。
  */
 export const FBA_PROFIT_SOURCE_URL =
   "https://raw.githubusercontent.com/rughouse-fba-tools/fba-calculator/70fe5b9004425a777f80f743d29f427fca37964b/index.html";
 
 export type DimensionUnit = "cm" | "in";
 export type WeightUnit = "g" | "kg" | "lb";
-export type FbaProductCategory = "非服装" | "服装" | "危险品";
-export type FulfillmentSeason = "非旺季" | "旺季";
 export type StorageSeason = "offpeak" | "peak";
-export type SizeTierCategory = "Standard" | "Oversize";
 export type FreightMode =
   | "default_sea" | "sea" | "fastsea" | "west_air"
   | "express" | "own" | "own_fast";
-export type SizeTierName =
-  | "Small standard-size" | "Large standard-size"
-  | "Small bulky" | "Large bulky"
-  | "Extra-large 0 to 50 lb" | "Extra-large 50+ to 70 lb"
-  | "Extra-large 70+ to 150 lb" | "Extra-large 150+ lb";
-export type WeightBasis = "actual-only" | "actual" | "dimensional" | "equal";
 
 export interface FbaProfitInput {
   length: number;
@@ -44,7 +48,8 @@ export interface FbaProfitInput {
   returnLossUsd: number;
   couponRate: number;
   productCategory: FbaProductCategory;
-  fulfillmentSeason: FulfillmentSeason;
+  fulfillmentFeePeriod: FulfillmentFeePeriod;
+  lowPriceFbaEligible: boolean;
   storageSeason: StorageSeason;
   referralRate: number;
   packCountLength: number;
@@ -102,6 +107,10 @@ export interface FbaProfitResult {
     inboundFeeUsd: number;
     fulfillmentBeforeFuelUsd: number;
     fuelSurchargeUsd: number;
+    flatProductHandlingFeeUsd: number;
+    overhangHandlingFeeUsd: number;
+    overmaxHandlingFeeUsd: number;
+    handlingFeeUsd: number;
     fulfillmentFeeUsd: number;
     cogsUsd: number;
     returnLossUsd: number;
@@ -126,30 +135,12 @@ export interface FbaProfitResult {
   selectedChannel: FreightProfitResult;
 }
 
-interface SizeTierRule {
-  tier: SizeTierName;
-  weightCapLb: number;
-  longestIn: number;
-  middleIn: number;
-  shortestIn: number;
-  lengthPlusGirthCapIn: number;
-  category: SizeTierCategory;
-}
 interface InboundRule {
   tier: SizeTierName;
   lowerLb: number;
   upperLb: number;
   feeUsd: number;
 }
-interface FulfillmentBracket {
-  tier: SizeTierName;
-  lowerLb: number;
-  upperLb: number;
-  baseWeightLb: number;
-  incrementalFeeUsd: number;
-  stepWeightLb: number;
-}
-type FeeTriple = readonly [number, number, number];
 
 const CM_TO_IN = 0.3937008;
 const GRAM_TO_LB = 0.0022046;
@@ -195,7 +186,8 @@ export const DEFAULT_FBA_PROFIT_INPUT: FbaProfitInput = {
   advertisingRate: 0.12, storageTurnoverWeeks: 15,
   storageUtilizationSurcharge: false, storageAgedOver30DaysRate: 1,
   fuelSurchargeRate: 0.035, returnLossUsd: 0, couponRate: 0,
-  productCategory: "非服装", fulfillmentSeason: "非旺季",
+  productCategory: "非服装", fulfillmentFeePeriod: "2027-current",
+  lowPriceFbaEligible: true,
   storageSeason: "offpeak", referralRate: 0.15,
   packCountLength: 1, packCountWidth: 2, packCountHeight: 3,
   cartonTareKg: 1.3, packMarginLengthCm: 2,
@@ -203,17 +195,6 @@ export const DEFAULT_FBA_PROFIT_INPUT: FbaProfitInput = {
   plannedCartonWeightLimitKg: 22.68,
   selectedFreightMode: "default_sea",
 };
-
-const SIZE_TIERS: readonly SizeTierRule[] = [
-  { tier: "Small standard-size", weightCapLb: 1, longestIn: 15, middleIn: 12, shortestIn: 0.75, lengthPlusGirthCapIn: 1e7, category: "Standard" },
-  { tier: "Large standard-size", weightCapLb: 20, longestIn: 18, middleIn: 14, shortestIn: 8, lengthPlusGirthCapIn: 1e7, category: "Standard" },
-  { tier: "Small bulky", weightCapLb: 50, longestIn: 37, middleIn: 28, shortestIn: 20, lengthPlusGirthCapIn: 130, category: "Oversize" },
-  { tier: "Large bulky", weightCapLb: 50, longestIn: 59, middleIn: 33, shortestIn: 33, lengthPlusGirthCapIn: 130, category: "Oversize" },
-  { tier: "Extra-large 0 to 50 lb", weightCapLb: 50, longestIn: 1e7, middleIn: 1e7, shortestIn: 1e7, lengthPlusGirthCapIn: 1650, category: "Oversize" },
-  { tier: "Extra-large 50+ to 70 lb", weightCapLb: 70, longestIn: 1e7, middleIn: 1e7, shortestIn: 1e7, lengthPlusGirthCapIn: 1650, category: "Oversize" },
-  { tier: "Extra-large 70+ to 150 lb", weightCapLb: 150, longestIn: 1e7, middleIn: 1e7, shortestIn: 1e7, lengthPlusGirthCapIn: 1650, category: "Oversize" },
-  { tier: "Extra-large 150+ lb", weightCapLb: 1500, longestIn: 1e7, middleIn: 1e7, shortestIn: 1e7, lengthPlusGirthCapIn: 1650, category: "Oversize" },
-];
 
 const INBOUND_TABLE: readonly InboundRule[] = [
   { tier: "Small standard-size", lowerLb: 0, upperLb: 0.5, feeUsd: 0.23 },
@@ -237,45 +218,6 @@ const INBOUND_TABLE: readonly InboundRule[] = [
   { tier: "Large bulky", lowerLb: 28, upperLb: 42, feeUsd: 5.15 },
   { tier: "Large bulky", lowerLb: 42, upperLb: 50, feeUsd: 6.00 },
 ];
-
-const FULFILLMENT_BRACKETS: readonly FulfillmentBracket[] = [
-  { tier: "Small standard-size", lowerLb: 0, upperLb: 0.125, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.125, upperLb: 0.25, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.25, upperLb: 0.375, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.375, upperLb: 0.5, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.5, upperLb: 0.625, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.625, upperLb: 0.75, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.75, upperLb: 0.875, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Small standard-size", lowerLb: 0.875, upperLb: 1, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 0, upperLb: 0.25, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 0.25, upperLb: 0.5, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 0.5, upperLb: 0.75, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 0.75, upperLb: 1, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 1, upperLb: 1.25, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 1.25, upperLb: 1.5, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 1.5, upperLb: 1.75, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 1.75, upperLb: 2, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 2, upperLb: 2.25, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 2.25, upperLb: 2.5, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 2.5, upperLb: 2.75, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 2.75, upperLb: 3, baseWeightLb: 0, incrementalFeeUsd: 0, stepWeightLb: 0 },
-  { tier: "Large standard-size", lowerLb: 3, upperLb: 20, baseWeightLb: 3, incrementalFeeUsd: 0.08, stepWeightLb: 0.25 },
-  { tier: "Small bulky", lowerLb: 0, upperLb: 50, baseWeightLb: 1, incrementalFeeUsd: 0.38, stepWeightLb: 1 },
-  { tier: "Large bulky", lowerLb: 0, upperLb: 50, baseWeightLb: 1, incrementalFeeUsd: 0.38, stepWeightLb: 1 },
-  { tier: "Extra-large 0 to 50 lb", lowerLb: 0, upperLb: 50, baseWeightLb: 1, incrementalFeeUsd: 0.38, stepWeightLb: 1 },
-  { tier: "Extra-large 50+ to 70 lb", lowerLb: 50, upperLb: 70, baseWeightLb: 51, incrementalFeeUsd: 0.75, stepWeightLb: 1 },
-  { tier: "Extra-large 70+ to 150 lb", lowerLb: 70, upperLb: 150, baseWeightLb: 71, incrementalFeeUsd: 0.75, stepWeightLb: 1 },
-  { tier: "Extra-large 150+ lb", lowerLb: 150, upperLb: 1500, baseWeightLb: 151, incrementalFeeUsd: 0.19, stepWeightLb: 1 },
-];
-
-const FULFILLMENT_FEES: Record<string, readonly FeeTriple[]> = {
-  "非服装|非旺季": [[2.43,3.32,3.58],[2.49,3.42,3.68],[2.56,3.45,3.71],[2.66,3.54,3.80],[2.77,3.68,3.94],[2.82,3.78,4.04],[2.92,3.91,4.17],[2.95,3.96,4.22],[2.91,3.73,3.99],[3.13,3.95,4.21],[3.38,4.20,4.46],[3.78,4.60,4.86],[4.22,5.04,5.30],[4.60,5.42,5.68],[4.75,5.57,5.83],[5.00,5.82,6.08],[5.10,5.92,6.18],[5.28,6.10,6.36],[5.44,6.26,6.52],[5.85,6.67,6.93],[6.15,6.97,7.23],[6.78,7.55,7.55],[8.58,9.35,9.35],[25.56,26.33,26.33],[36.55,37.32,37.32],[50.55,51.32,51.32],[194.18,194.95,194.95]],
-  "非服装|旺季": [[2.62,3.51,3.77],[2.68,3.61,3.87],[2.76,3.65,3.91],[2.86,3.74,4.00],[2.98,3.89,4.15],[3.03,3.99,4.25],[3.14,4.13,4.39],[3.17,4.18,4.44],[3.15,3.97,4.23],[3.39,4.21,4.47],[3.66,4.48,4.74],[4.07,4.89,5.15],[4.52,5.34,5.60],[4.91,5.73,5.99],[5.07,5.89,6.15],[5.33,6.15,6.41],[5.47,6.29,6.55],[5.67,6.49,6.75],[5.84,6.66,6.92],[6.26,7.08,7.34],[6.69,7.51,7.77],[7.82,8.59,8.59],[9.62,10.39,10.39],[28.29,29.06,29.06],[39.36,40.13,40.13],[54.97,55.74,55.74],[202.69,203.46,203.46]],
-  "服装|非旺季": [[2.62,3.51,3.77],[2.64,3.54,3.80],[2.68,3.59,3.85],[2.81,3.69,3.95],[3.00,3.91,4.17],[3.10,4.09,4.35],[3.20,4.20,4.46],[3.30,4.25,4.51],[3.48,4.30,4.56],[3.68,4.50,4.76],[3.90,4.72,4.98],[4.35,5.17,5.43],[5.05,5.87,6.13],[5.22,6.04,6.30],[5.32,6.14,6.40],[5.43,6.25,6.51],[5.78,6.60,6.86],[5.90,6.72,6.98],[5.95,6.77,7.03],[6.08,6.90,7.16],[6.15,6.97,7.23],[6.78,7.55,7.55],[8.58,9.35,9.35],[25.56,26.33,26.33],[36.55,37.32,37.32],[50.55,51.32,51.32],[194.18,194.95,194.95]],
-  "服装|旺季": [[2.85,3.74,4.00],[2.87,3.77,4.03],[2.93,3.84,4.10],[3.06,3.94,4.20],[3.27,4.18,4.44],[3.37,4.36,4.62],[3.49,4.49,4.75],[3.59,4.54,4.80],[3.79,4.61,4.87],[4.00,4.82,5.08],[4.23,5.05,5.31],[4.69,5.51,5.77],[5.42,6.24,6.50],[5.59,6.41,6.67],[5.71,6.53,6.79],[5.82,6.64,6.90],[6.22,7.04,7.30],[6.34,7.16,7.42],[6.41,7.23,7.49],[6.54,7.36,7.62],[6.82,7.64,7.90],[7.82,8.59,8.59],[9.62,10.39,10.39],[28.29,29.06,29.06],[39.36,40.13,40.13],[54.97,55.74,55.74],[202.69,203.46,203.46]],
-  "危险品|非旺季": [[3.40,4.29,4.55],[3.43,4.36,4.62],[3.48,4.37,4.63],[3.55,4.43,4.69],[3.64,4.55,4.81],[3.65,4.61,4.87],[3.73,4.72,4.98],[3.77,4.78,5.04],[3.73,4.55,4.81],[3.94,4.76,5.02],[4.17,4.99,5.25],[4.37,5.19,5.45],[4.82,5.64,5.90],[5.20,6.02,6.28],[5.35,6.17,6.43],[5.49,6.31,6.57],[5.56,6.38,6.64],[5.74,6.56,6.82],[5.90,6.72,6.98],[6.31,7.13,7.39],[6.61,7.43,7.69],[7.50,8.27,8.27],[9.30,10.07,10.07],[27.67,28.44,28.44],[39.76,40.53,40.53],[57.68,58.45,58.45],[218.76,219.53,219.53]],
-  "危险品|旺季": [[3.74,4.63,4.89],[3.80,4.73,4.99],[3.88,4.77,5.03],[3.98,4.86,5.12],[4.10,5.01,5.27],[4.14,5.10,5.36],[4.25,5.24,5.50],[4.32,5.33,5.59],[4.32,5.14,5.40],[4.56,5.38,5.64],[4.82,5.64,5.90],[5.04,5.86,6.12],[5.51,6.33,6.59],[5.91,6.73,6.99],[6.08,6.90,7.16],[6.24,7.06,7.32],[6.33,7.15,7.41],[6.53,7.35,7.61],[6.70,7.52,7.78],[7.12,7.94,8.20],[7.51,8.33,8.59],[9.06,9.83,9.83],[10.86,11.63,11.63],[31.71,32.48,32.48],[43.86,44.63,44.63],[64.04,64.81,64.81],[230.84,231.61,231.61]],
-};
 
 const STORAGE_BASE = {
   offpeak: { Standard: 0.78, Oversize: 0.56 },
@@ -301,10 +243,6 @@ function rate(value: number, label: string, warnings: string[]): number {
   const result = Math.min(1, Math.max(0, value));
   if (result !== value) warnings.push(label + "已限制在0%–100%");
   return result;
-}
-function ceilStep(value: number, step: number): number {
-  if (value <= 0 || step <= 0 || !Number.isFinite(value) || !Number.isFinite(step)) return 0;
-  return Math.ceil(Math.round((value / step) * 1e9) / 1e9);
 }
 function packingCount(value: number): number {
   return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 1;
@@ -338,23 +276,24 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
   const actualWeightLb = weightGrams * GRAM_TO_LB;
   const [longestIn, middleIn, shortestIn] = dimensionsIn;
   const lengthPlusGirthIn = longestIn + 2 * (middleIn + shortestIn);
-  const dimensionalWeightLb = longestIn * middleIn * shortestIn / 139;
-  const determinationWeightLb = Math.max(actualWeightLb, dimensionalWeightLb);
-  const tier = SIZE_TIERS.find((rule) =>
-    determinationWeightLb <= rule.weightCapLb &&
-    longestIn <= rule.longestIn &&
-    middleIn <= rule.middleIn &&
-    shortestIn <= rule.shortestIn &&
-    lengthPlusGirthIn <= rule.lengthPlusGirthCapIn
-  );
-  if (!tier) errors.push("产品超出参考费率表可识别的Size Tier范围");
-  const actualOnly = tier?.tier === "Small standard-size" || tier?.tier === "Extra-large 150+ lb";
-  const billableWeightLb = actualOnly ? actualWeightLb : determinationWeightLb;
-  const weightBasis: WeightBasis = actualOnly
-    ? "actual-only"
-    : Math.abs(actualWeightLb - dimensionalWeightLb) < EPSILON
-      ? "equal"
-      : dimensionalWeightLb > actualWeightLb ? "dimensional" : "actual";
+  const fulfillmentRate = calculateFulfillmentRate({
+    dimensionsIn,
+    actualWeightLb,
+    priceUsd: nonNegative(input.priceUsd),
+    productCategory: input.productCategory,
+    period: input.fulfillmentFeePeriod,
+    lowPriceFbaEligible: input.lowPriceFbaEligible,
+  });
+  errors.push(...fulfillmentRate.errors);
+  const {
+    dimensionalWeightLb,
+    determinationWeightLb,
+    billableWeightLb,
+    weightBasis,
+  } = fulfillmentRate;
+  const tier = fulfillmentRate.sizeTier
+    ? { tier: fulfillmentRate.sizeTier, category: fulfillmentRate.sizeTierCategory as SizeTierCategory }
+    : null;
   const volumeCubicFeet = dimensionsCm[0] * dimensionsCm[1] * dimensionsCm[2] / CUBIC_CM_PER_CUBIC_FOOT;
 
   const dangerous = input.productCategory === "危险品";
@@ -369,33 +308,22 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
   const storageFee = volumeCubicFeet * storageEffectiveRate;
 
   let inboundFee = 0;
-  if (tier && !tier.tier.startsWith("Extra-large")) {
+  if (tier) {
+    const inboundTier = tier.tier === "Medium bulky"
+      ? "Small bulky"
+      : tier.tier === "Extra-large bulky" ? "Large bulky" : tier.tier;
     const inbound = INBOUND_TABLE.find((row) =>
-      row.tier === tier.tier && billableWeightLb >= row.lowerLb && billableWeightLb < row.upperLb
+      row.tier === inboundTier
+      && (row.lowerLb === 0 ? billableWeightLb >= 0 : billableWeightLb > row.lowerLb)
+      && billableWeightLb <= row.upperLb
     );
     inboundFee = inbound?.feeUsd ?? 0;
   }
 
-  const fulfillmentIndex = tier ? FULFILLMENT_BRACKETS.findIndex((row) =>
-    row.tier === tier.tier && billableWeightLb > row.lowerLb && billableWeightLb <= row.upperLb
-  ) : -1;
-  let fulfillmentBeforeFuel = 0;
-  if (fulfillmentIndex >= 0) {
-    const bracket = FULFILLMENT_BRACKETS[fulfillmentIndex];
-    const feeRow = FULFILLMENT_FEES[input.productCategory + "|" + input.fulfillmentSeason]?.[fulfillmentIndex];
-    if (feeRow) {
-      const price = nonNegative(input.priceUsd);
-      const base = price < 10 ? feeRow[0] : price <= 50 ? feeRow[1] : feeRow[2];
-      fulfillmentBeforeFuel = bracket.baseWeightLb === 0
-        ? base
-        : base + ceilStep(billableWeightLb - bracket.baseWeightLb, bracket.stepWeightLb) * bracket.incrementalFeeUsd;
-    }
-  } else if (tier) {
-    errors.push("当前计费重未匹配到2026 FBA配送费阶梯");
-  }
+  const fulfillmentBeforeFuel = fulfillmentRate.baseFeeUsd;
   const fuelSurchargeRate = rate(input.fuelSurchargeRate, "燃油物流附加费率", warnings);
   const fuelSurcharge = fulfillmentBeforeFuel * fuelSurchargeRate;
-  const fulfillmentFee = fulfillmentBeforeFuel + fuelSurcharge;
+  const fulfillmentFee = fulfillmentBeforeFuel + fuelSurcharge + fulfillmentRate.handlingFeeUsd;
 
   const rawCounts = [input.packCountLength, input.packCountWidth, input.packCountHeight];
   const countsValid = rawCounts.every((value) =>
@@ -499,6 +427,10 @@ export function calculateFbaProfit(input: FbaProfitInput): FbaProfitResult {
       inboundFeeUsd: inboundFee,
       fulfillmentBeforeFuelUsd: fulfillmentBeforeFuel,
       fuelSurchargeUsd: fuelSurcharge,
+      flatProductHandlingFeeUsd: fulfillmentRate.flatProductHandlingFeeUsd,
+      overhangHandlingFeeUsd: fulfillmentRate.overhangHandlingFeeUsd,
+      overmaxHandlingFeeUsd: fulfillmentRate.overmaxHandlingFeeUsd,
+      handlingFeeUsd: fulfillmentRate.handlingFeeUsd,
       fulfillmentFeeUsd: fulfillmentFee,
       cogsUsd,
       returnLossUsd,

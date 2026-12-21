@@ -4,15 +4,17 @@
 
 ## 已完成
 
-- FBA 利润测算（2026 US Size Tier、配送费、仓储费、入库配置费、头程与单件利润一体化）
+- FBA 利润测算（Amazon US 2026 当前旺季与 2027 已公布配送费、Size Tier、仓储费、入库配置费、头程与单件利润一体化）
 - FBA 库存成本推演
 - 日销广告测算（按目标日销、自然单占比、CPO 和 CPC 比较多套方案，可导出带公式的 Excel）
 - 销售推广计划（可增减月份，滚动推演销量、广告、成本、月利润与资金缺口，支持导出含固定参数与公式的 Excel）
 - 链接经营评分（六维 100 分、S/A/B/C 链接规划 + Review/Rating 情景推演）
 - 货物申报金额（40HQ 装箱排布与单件申报金额）
-- 单位标准化、2026 Size Tier、Shipping Weight、体积重诊断
-- 2026 普通商品、服装、危险品的非旺季/旺季配送费
-- 可调整的 fuel and logistics-related surcharge（默认 3.5%）
+- 单位标准化、2026/2027 Size Tier、Shipping Weight、体积重诊断；Large standard、Bulky 与 Oversize 体积重按次长边和最短边至少 2 inch 计算
+- 2026 Holiday Peak 与 2027 普通商品、服装、危险品配送费；单独保留 2027-01-15 至 02-16 的 Small / Medium Oversize 过渡费率
+- 可调整的 fuel and logistics-related surcharge（默认 3.5%，在基础配送费上单独叠加）
+- 2027 Flat product、Overhang handling fees，以及 2026 有效期内的 Overmax handling fee
+- 2027 Low-Price FBA 资格限制：被排除的低价商品按 $10–$50 档费率计算
 - 手动指定三个方向装箱数量、外箱重量/余量与 Amazon 箱规校验
 - 默认普船、普船、快船、美西空运、快递及两个 AGL 渠道的头程与利润率对比
 - 2026 月仓储费、Storage Utilization Surcharge 与危险品费率
@@ -27,8 +29,13 @@
 
 ## FBA 利润测算假设与限制
 
-- 参考并组件化合并自 [rughouse-fba-tools/fba-calculator](https://github.com/rughouse-fba-tools/fba-calculator/tree/70fe5b9004425a777f80f743d29f427fca37964b)，固定来源版本为 `70fe5b9004425a777f80f743d29f427fca37964b`。
-- 费率口径为 Amazon US 2026，Size Tier、FBA 配送费、仓储费、入库配置费和头程渠道费率均为前端固定规则；实际费用以 Seller Central 账单和物流商报价为准。
+- 页面字段与交互参考并组件化合并自 [rughouse-fba-tools/fba-calculator](https://github.com/rughouse-fba-tools/fba-calculator/tree/70fe5b9004425a777f80f743d29f427fca37964b)，固定参考版本为 `70fe5b9004425a777f80f743d29f427fca37964b`；业务费率以 Amazon 官方规则为准，不沿用原站旧费率。
+- 配送费支持三个明确版本：2026 Holiday Peak（2026-10-15 至 2027-01-14）、2027 过渡版（2027-01-15 至 02-16）和 2027 当前已公布版（2027-02-17 至 10-14）。Amazon 尚未公布 2027-10-15 起的 Holiday Peak 费率，模型不会自动套用 2026 旺季费率。
+- 2027-01-15 起 Bulky 拆分为四档，原 Extra-large 改为六档 Oversize；Small / Medium Oversize 的更正后费率从 2027-02-17 生效。Large standard、Bulky 与 Oversize 的体积重计算将次长边和最短边分别按不低于 2 inch 处理。
+- 2027 Oversize 商品可能同时产生 Flat product 和 Overhang handling fees；2026 Holiday Peak 期间符合条件的 Extra-large 商品计入 Overmax handling fee。处理费与基础配送费分开显示。
+- 3.5% fuel and logistics-related surcharge 从 2026-04-17 起适用，本模型将其单独叠加在基础配送费上，不对 Oversize / Overmax handling fee 再加该比例。
+- 2027 年起 Automotive、Compact Appliances、Computers、Musical Instruments and AV Production、Media 五类售价低于 $10 的商品不再适用 Low-Price FBA，应按 $10–$50 档费率测算；其他符合资格的低价商品仍使用 `<$10` 档。
+- 本次只更新 FBA 配送费相关规则。仓储费、Storage Utilization Surcharge 与入库配置费仍沿用当前 2026 固定模型，头程渠道费率也为前端固定规则；规划 2027 利润时需单独复核 Storage 等其他费用，实际费用以 Seller Central 账单和物流商报价为准。
 - Coupon 按售价比例折减后再计算佣金；每单退货损失金额由用户手动填写，表示已将退货率、退货处理费和不可售损耗等摊销到每个销售订单后的平均 USD 损失，并直接从单件利润中扣除。
 - 两个 AGL 公司自有渠道按参考工具口径免计独立入库配置费；其余渠道计入。
 
@@ -80,11 +87,13 @@ pnpm dev
 
 ## 规则来源
 
-- [Amazon Product size tiers](https://sellercentral.amazon.com/help/hub/reference/external/GG5KW835AHDJCH8W)
-- [Amazon 2026 US FBA fulfillment fee changes](https://sellercentral.amazon.com/help/hub/reference/external/GABBX6GZPA8MSZGW)
+- [Amazon Product size tiers（含 2027 新档位）](https://sellercentral.amazon.com/gp/help/external/GG5KW835AHDJCH8W?locale=en-US)
+- [Amazon 2026/2027 US FBA fulfillment fee changes](https://sellercentral.amazon.com/help/hub/reference/external/GABBX6GZPA8MSZGW?locale=en-US)
+- [Amazon 2027 Oversize handling fees](https://sellercentral.amazon.com/help/hub/reference/external/G7BWWPF848CW9DGH?itemid=211&locale=en-us)
+- [Amazon 2027 US fee update announcement](https://sellingpartners.aboutamazon.com/update-to-us-referral-and-fulfillment-by-amazon-fees-for-2027)
 - [Amazon Dimensional weight](https://sellercentral.amazon.com/help/hub/reference/external/G53Z9EKF8VVZVH29)
 - [Amazon Monthly inventory storage fees](https://sellercentral.amazon.com/help/hub/reference/external/G3EDYEF6KUCFQTNM)
-- [Amazon 2026 US fee changes](https://sellercentral.amazon.com/help/hub/reference/external/G201411300)
+- [Amazon 2027 US fee changes](https://sellercentral.amazon.com/help/hub/reference/external/G201411300?itemid=23011&locale=en-us)
 - [Amazon Removal and liquidation fees](https://sellercentral.amazon.com/help/hub/reference/external/GZ5Q2VW5WF4JWRGC)
 - [Amazon US selling and referral fees](https://sell.amazon.com/pricing)
 - [Amazon Canada selling and referral fees](https://sell.amazon.ca/pricing)

@@ -164,7 +164,7 @@ function App() {
 
         <div className="sidebar-status">
           <span className="status-dot" />
-          <div><b>规则版本</b><small>US · 2026</small></div>
+          <div><b>规则版本</b><small>US · 2026/2027</small></div>
         </div>
       </aside>
 

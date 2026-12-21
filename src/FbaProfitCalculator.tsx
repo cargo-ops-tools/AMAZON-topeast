@@ -8,7 +8,7 @@ import {
   type FbaProductCategory,
   type FbaProfitInput,
   type FreightMode,
-  type FulfillmentSeason,
+  type FulfillmentFeePeriod,
   type StorageSeason,
   type WeightBasis,
   type WeightUnit,
@@ -40,7 +40,11 @@ const EMPTY_FBA_PROFIT_INPUT: FbaProfitInput = {
 const REFERENCE_SOURCE_URL =
   "https://github.com/rughouse-fba-tools/fba-calculator/blob/70fe5b9004425a777f80f743d29f427fca37964b/index.html";
 const AMAZON_FBA_SOURCE_URL =
-  "https://sellercentral.amazon.com/help/hub/reference/external/GABBX6GZPA8MSZGW";
+  "https://sellercentral.amazon.com/help/hub/reference/external/GABBX6GZPA8MSZGW?locale=en-US";
+const AMAZON_SIZE_TIER_SOURCE_URL =
+  "https://sellercentral.amazon.com/gp/help/external/GG5KW835AHDJCH8W?locale=en-US";
+const AMAZON_HANDLING_FEE_SOURCE_URL =
+  "https://sellercentral.amazon.com/help/hub/reference/external/G7BWWPF848CW9DGH?itemid=211&locale=en-us";
 
 const WEIGHT_TO_GRAMS: Record<WeightUnit, number> = {
   g: 1,
@@ -54,9 +58,10 @@ const PRODUCT_CATEGORY_OPTIONS: ReadonlyArray<{ value: FbaProductCategory; label
   { value: "危险品", label: "危险品 / Hazmat" },
 ];
 
-const FULFILLMENT_SEASON_OPTIONS: ReadonlyArray<{ value: FulfillmentSeason; label: string }> = [
-  { value: "非旺季", label: "非旺季（1/15–10/14）" },
-  { value: "旺季", label: "旺季（10/15–1/14）" },
+const FULFILLMENT_FEE_PERIOD_OPTIONS: ReadonlyArray<{ value: FulfillmentFeePeriod; label: string }> = [
+  { value: "2027-current", label: "2027 最新版（2/17–10/14）" },
+  { value: "2027-early", label: "2027 过渡版（1/15–2/16）" },
+  { value: "2026-peak", label: "2026 旺季版（10/15–2027/1/14）" },
 ];
 
 const STORAGE_SEASON_OPTIONS: ReadonlyArray<{ value: StorageSeason; label: string }> = [
@@ -261,7 +266,13 @@ function FbaProfitCalculator() {
     const category = REFERRAL_CATEGORIES[nextIndex];
     if (!category) return;
     setReferralCategoryIndex(nextIndex);
-    updateInput("referralRate", category.rate);
+    setInput((current) => ({
+      ...current,
+      referralRate: category.rate,
+      lowPriceFbaEligible: category.label.includes("(Computers)")
+        ? false
+        : current.lowPriceFbaEligible,
+    }));
   };
 
   const selectedVolumeWeight = result.carton.selectedVolumeDivisor === 5_000
@@ -276,17 +287,26 @@ function FbaProfitCalculator() {
     : input.storageUtilizationSurcharge
       ? `${usd(result.storage.utilizationSurchargeRateUsdPerCubicFoot)}/ft³（>30天占比${fixed(input.storageAgedOver30DaysRate * 100, 0)}%）`
       : "$0.00/ft³（不适用/豁免，仅计基础仓储费）";
+  const fulfillmentPeriodLabel = FULFILLMENT_FEE_PERIOD_OPTIONS.find(
+    (option) => option.value === input.fulfillmentFeePeriod,
+  )?.label ?? "待选择配送费版本";
+  const handlingFeeParts = [
+    result.fees.flatProductHandlingFeeUsd > 0 ? `Flat ${usd(result.fees.flatProductHandlingFeeUsd)}` : "",
+    result.fees.overhangHandlingFeeUsd > 0 ? `Overhang ${usd(result.fees.overhangHandlingFeeUsd)}` : "",
+    result.fees.overmaxHandlingFeeUsd > 0 ? `Overmax ${usd(result.fees.overmaxHandlingFeeUsd)}` : "",
+  ].filter(Boolean);
+  const handlingFeeText = `${usd(result.fees.handlingFeeUsd)}${handlingFeeParts.length > 0 ? `（${handlingFeeParts.join(" + ")}）` : ""}`;
 
   return (
     <main className="fba-profit">
       <header className="fba-profit__header">
         <div>
-          <div className="fba-profit__eyebrow">Amazon US · FBA 2026</div>
+          <div className="fba-profit__eyebrow">Amazon US · FBA 2026/2027</div>
           <h1>亚马逊美国站 FBA 利润测算</h1>
           <p>整合 Size Tier、配送费、仓储费、入库配置费、头程计费重与 7 个物流渠道利润，统一按单件口径比较。</p>
         </div>
-        <a className="fba-profit__source-link" href={REFERENCE_SOURCE_URL} target="_blank" rel="noreferrer">
-          查看参考模型
+        <a className="fba-profit__source-link" href={AMAZON_FBA_SOURCE_URL} target="_blank" rel="noreferrer">
+          查看 Amazon 官方费率卡
         </a>
       </header>
 
@@ -297,7 +317,7 @@ function FbaProfitCalculator() {
         onReset={reset}
         title="FBA 利润测算输入准备"
         description="核心产品、成本和装箱数据齐全后才显示利润结果；恢复空白时仍保留系统费率、类目和周期规则。"
-        demoMessage="当前数字沿用原参考模型，仅用于展示 Size Tier、FBA 费用和头程利润的计算方式，不可直接用于实际产品决策。"
+        demoMessage="演示数字仅用于展示 Size Tier、FBA 费用和头程利润的计算方式，不可直接用于实际产品决策。"
       />
 
       <div className="fba-profit__page">
@@ -353,7 +373,7 @@ function FbaProfitCalculator() {
                     <small className="fba-profit__charge-basis">{WEIGHT_BASIS_LABELS[result.unit.weightBasis]}</small>
                   </div>
                 </div>
-                <p className="fba-profit__hint">FBA 先根据单品包装尺寸和重量确定 Size Tier，再按该 Size Tier 的规则选择实重或体积重计算配送费。</p>
+                <p className="fba-profit__hint">FBA 先根据单品包装尺寸和重量确定 Size Tier，再按该 Size Tier 的规则选择实重或体积重；Large standard、Bulky 与 Oversize 的次长边和最短边不足 2 inch 时，体积重均按 2 inch 计算。</p>
               </div>
             </section>
 
@@ -394,8 +414,17 @@ function FbaProfitCalculator() {
                   <SegmentedControl label="产品类型" value={input.productCategory} options={PRODUCT_CATEGORY_OPTIONS} onChange={(value) => updateInput("productCategory", value)} />
                 </div>
                 <div className="fba-profit__section">
-                  <span className="fba-profit__section-label">FBA 配送费周期</span>
-                  <SegmentedControl label="FBA 配送费周期" value={input.fulfillmentSeason} options={FULFILLMENT_SEASON_OPTIONS} onChange={(value) => updateInput("fulfillmentSeason", value)} />
+                  <SelectField
+                    id="fba-profit-fulfillment-period"
+                    label="FBA 配送费版本"
+                    value={input.fulfillmentFeePeriod}
+                    onChange={(value) => updateInput("fulfillmentFeePeriod", value as FulfillmentFeePeriod)}
+                  >
+                    {FULFILLMENT_FEE_PERIOD_OPTIONS.map((option) => (
+                      <option value={option.value} key={option.value}>{option.label}</option>
+                    ))}
+                  </SelectField>
+                  <p className="fba-profit__hint">2027 年 Small / Medium Oversize 在 2 月 17 日启用更正后费率，因此保留过渡版；Amazon 目前尚未公布 2027 年 10 月 15 日起的 Holiday Peak 费率，系统不会拿 2026 旺季费率自动延用。</p>
                 </div>
                 <div className="fba-profit__section">
                   <span className="fba-profit__section-label">仓储计费月份</span>
@@ -410,8 +439,13 @@ function FbaProfitCalculator() {
                       </option>
                     ))}
                   </SelectField>
+                  <SelectField id="fba-profit-low-price-eligibility" label="Low-Price FBA 资格（售价 < $10）" value={input.lowPriceFbaEligible ? "yes" : "no"} onChange={(value) => updateInput("lowPriceFbaEligible", value === "yes")}>
+                    <option value="yes">符合资格，使用 &lt;$10 费率</option>
+                    <option value="no">不符合，按 $10–$50 费率</option>
+                  </SelectField>
                   <NumericField id="fba-profit-fuel-rate" label="燃油物流附加费率" unit="%" value={roundInput(input.fuelSurchargeRate * 100)} step={0.1} min={0} onChange={(value) => updateInput("fuelSurchargeRate", value / 100)} />
                 </div>
+                <p className="fba-profit__hint">2027 年起，Automotive、Compact Appliances、Computers、Musical Instruments / AV 和 Media 不再适用 Low-Price FBA；选择 2026 旺季版时，系统按当期规则忽略此项。</p>
               </div>
             </section>
 
@@ -532,11 +566,15 @@ function FbaProfitCalculator() {
                 )}
 
                 <div className="fba-profit__stats">
+                  <div className="fba-profit__stat"><span>配送费率版本</span><strong>{fulfillmentPeriodLabel}</strong></div>
                   <div className="fba-profit__stat"><span>仓储基础费率</span><strong>{usd(result.storage.baseRateUsdPerCubicFoot)}/ft³ · {storagePeriodLabel}</strong></div>
                   <div className="fba-profit__stat"><span>额外仓储利用率附加费</span><strong>{storageSurchargeText}</strong></div>
                   <div className="fba-profit__stat"><span>仓储费（单件/月）</span><strong>{usd(result.storage.feeUsdPerUnitPerMonth, 4)}</strong></div>
                   <div className="fba-profit__stat"><span>入库配置服务费</span><strong>{result.selectedChannel.aglInboundFeeExempt ? "$0.00（AGL 免收）" : usd(result.selectedChannel.inboundFeeUsd)}</strong></div>
-                  <div className="fba-profit__stat"><span>订单处理 / 配送费（含燃油附加）</span><strong>{usd(result.fees.fulfillmentFeeUsd)}</strong></div>
+                  <div className="fba-profit__stat"><span>FBA 基础配送费</span><strong>{usd(result.fees.fulfillmentBeforeFuelUsd)}</strong></div>
+                  <div className="fba-profit__stat"><span>燃油物流附加费</span><strong>{usd(result.fees.fuelSurchargeUsd)}</strong></div>
+                  <div className="fba-profit__stat"><span>Oversize / Overmax 处理费</span><strong>{handlingFeeText}</strong></div>
+                  <div className="fba-profit__stat"><span>配送相关费用合计</span><strong>{usd(result.fees.fulfillmentFeeUsd)}</strong></div>
                   <div className="fba-profit__stat fba-profit__stat--total"><span>FBA 费用合计</span><strong>{usd(result.fees.selectedFbaTotalUsd)}</strong></div>
                 </div>
 
@@ -565,9 +603,11 @@ function FbaProfitCalculator() {
                 </div>
 
                 <div className="fba-profit__note">
-                  <strong>假设与限制：</strong>当前模型按 Amazon US 2026-01-15 起生效的 FBA 费率测算；仓储费按自然月区分淡旺季，仓储利用率附加费仅在手动选择“适用”时计入；入库配置费使用参考模型的区间中点，Extra Large 因参考数据缺失按 0 处理；AGL 两个公司自有渠道按免收独立入库配置费处理。广告费按原售价比例扣除，Coupon 先折减售价；每单退货损失金额为手动填写的平均摊销损失，直接从单件利润中扣除。头程价格、Amazon 账单、低库存费、SIPP、锂电池及其他独立费用可能改变实际利润，请以承运商报价和 Seller Central 账单为准。来源：
-                  <a href={REFERENCE_SOURCE_URL} target="_blank" rel="noreferrer">固定版本参考模型</a>、
-                  <a href={AMAZON_FBA_SOURCE_URL} target="_blank" rel="noreferrer">Amazon US FBA 费率说明</a>。
+                  <strong>假设与限制：</strong>基础配送费按所选版本测算：2026 旺季版有效至 2027-01-14，2027 新 Size Tier 与多数新费率从 2027-01-15 生效，Small / Medium Oversize 更正后费率从 2027-02-17 生效；3.5% fuel and logistics-related surcharge 单独叠加，Oversize / Overmax 处理费不并入该附加费基数。仓储费与入库配置费仍沿用当前 2026 模型，本次未升级为 2027 Storage 规则；AGL 两个公司自有渠道按免收独立入库配置费处理。原第三方工具只作为页面字段与交互参考，不再作为费率依据。广告费按原售价比例扣除，Coupon 先折减售价；每单退货损失金额为手动填写的平均摊销损失，直接从单件利润中扣除。头程价格、Amazon 账单、低库存费、SIPP、锂电池及其他独立费用可能改变实际利润，请以承运商报价和 Seller Central 账单为准。来源：
+                  <a href={AMAZON_FBA_SOURCE_URL} target="_blank" rel="noreferrer">Amazon US FBA 官方费率</a>、
+                  <a href={AMAZON_SIZE_TIER_SOURCE_URL} target="_blank" rel="noreferrer">Amazon Size Tier</a>、
+                  <a href={AMAZON_HANDLING_FEE_SOURCE_URL} target="_blank" rel="noreferrer">Amazon Oversize handling fees</a>；
+                  <a href={REFERENCE_SOURCE_URL} target="_blank" rel="noreferrer">原界面参考模型</a>。
                 </div>
                   </>
                 )}
