@@ -26,6 +26,7 @@ import {
   type InventoryResult,
 } from "./lib/inventory";
 import { numberInputValue } from "./lib/input";
+import ClearanceConclusion from "./ClearanceConclusion";
 import ToolSetupPanel, { RequiredBadge } from "./ToolSetupPanel";
 import "./InventoryCostSimulator.css";
 
@@ -177,10 +178,10 @@ function storageSeasonLabel(season: InventoryResult["storageRates"]["season"]): 
   return season === "peak" ? "旺季（10–12 月）" : "淡季（1–9 月）";
 }
 
-async function writeClipboard(text: string): Promise<void> {
+async function writeClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
-    return;
+    return true;
   } catch {
     const textarea = document.createElement("textarea");
     textarea.value = text;
@@ -188,8 +189,11 @@ async function writeClipboard(text: string): Promise<void> {
     textarea.style.opacity = "0";
     document.body.appendChild(textarea);
     textarea.select();
-    document.execCommand("copy");
-    textarea.remove();
+    try {
+      return document.execCommand("copy");
+    } finally {
+      textarea.remove();
+    }
   }
 }
 
@@ -578,6 +582,7 @@ async function exportInventoryCsv(input: InventoryInput, result: InventoryResult
 
 function InventoryCostSimulator() {
   const [input, setInput] = useState<InventoryInput>(() => createDefaultInput());
+  const [clearanceVersion, setClearanceVersion] = useState(0);
   const [copied, setCopied] = useState(false);
   const [isDemo, setIsDemo] = useState(false);
   const result = useMemo(() => calculateInventoryCosts(input), [input]);
@@ -645,11 +650,13 @@ function InventoryCostSimulator() {
 
   const loadDemo = () => {
     setInput(createDemoInput());
+    setClearanceVersion(version => version + 1);
     setIsDemo(true);
   };
 
   const reset = () => {
     setInput(createDefaultInput());
+    setClearanceVersion(version => version + 1);
     setIsDemo(false);
   };
 
@@ -1012,6 +1019,8 @@ function InventoryCostSimulator() {
 
               </div>
             </article>
+
+            <ClearanceConclusion key={clearanceVersion} input={input} base={result} isDemo={isDemo} copy={writeClipboard} />
 
             <div className="warning-list inventory-warnings">
               {result.warnings.map((warning) => <p key={warning}><AlertTriangle size={14} />{warning}</p>)}
