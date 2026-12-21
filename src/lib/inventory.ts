@@ -264,7 +264,7 @@ export function classifyInventoryPackage(
   };
 }
 
-function roundCurrency(value: number): number {
+export function roundCurrency(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
@@ -380,33 +380,41 @@ function shiftMonth(dateString: string, offset: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
-function forecastHoldingCosts(
+export function forecastHoldingCosts(
   input: InventoryInput,
   currentAgeDays: number,
   inventoryAgeReady: boolean,
   sizeTier: InventorySizeTier,
   unitVolumeCuFt: number,
   openingQuantity: number,
-  months: number,
+  horizon: number | { days: number; remaining: number },
 ): ForecastRow[] {
   const rows: ForecastRow[] = [];
+  const months = typeof horizon === "number" ? horizon : Math.ceil(horizon.days / 30);
+  const clearance = typeof horizon === "number" ? null : horizon;
   let inventory = openingQuantity;
-  const monthlySales = Math.max(0, input.averageDailySales ?? 0) * 30;
+  const dailySales = Math.max(0, input.averageDailySales ?? 0);
 
   for (let index = 0; index < months && inventory > 0; index += 1) {
+    // Only clearance has a day-level cutoff. The original plans bill full months.
+    const days = clearance ? Math.min(30, clearance.days - index * 30) : 30;
+    if (days <= 0) break;
     const openingInventory = inventory;
-    const closingInventory = Math.max(0, openingInventory - monthlySales);
+    // Keep the whole unsold units in storage through the final liquidation day.
+    const closingInventory = clearance && index === months - 1
+      ? clearance.remaining
+      : Math.max(clearance?.remaining ?? 0, openingInventory - dailySales * days);
     const averageInventory = (openingInventory + closingInventory) / 2;
     const ageDays = currentAgeDays + index * 30 + 15;
     const monthDate = shiftMonth(input.currentDate, index);
     const selectedSeason = index === 0 ? input.storageSeason : null;
     const storageAgeDays = inventoryAgeReady ? ageDays : 0;
     const storageRates = getStorageRates(monthDate, sizeTier, input.dangerousGoods, input.utilizationEligible, input.utilizationWeeks, storageAgeDays, selectedSeason);
-    const storageFee = averageInventory * unitVolumeCuFt * storageRates.totalRate;
+    const storageFee = averageInventory * unitVolumeCuFt * storageRates.totalRate * (days / 30);
     const agedRates = getAgedInventoryRate(ageDays, input.customAgedRate, input.agedSurchargeEarlyTierExempt);
     const agedVolumeFee = averageInventory * unitVolumeCuFt * agedRates.volumeRate;
     const agedFee = inventoryAgeReady && ageDays >= 181
-      ? Math.max(agedVolumeFee, averageInventory * agedRates.minimumPerUnit)
+      ? Math.max(agedVolumeFee, averageInventory * agedRates.minimumPerUnit) * (days / 30)
       : 0;
     rows.push({
       month: monthDate.slice(0, 7),
@@ -425,7 +433,7 @@ function forecastHoldingCosts(
   return rows;
 }
 
-function totalHoldingCost(rows: ForecastRow[]): number {
+export function totalHoldingCost(rows: ForecastRow[]): number {
   return rows.reduce((sum, row) => sum + row.totalFee, 0);
 }
 
