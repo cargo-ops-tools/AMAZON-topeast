@@ -14,9 +14,8 @@
   font-size: 11px; font-weight: 600; border-radius: 5px; cursor: pointer;
 }
 .inventory-main .sync-exit-qty:hover { background: #daeade; }
-.inventory-main .exit-plan-amount.extra-cost { background: #834f30; }
-.inventory-main .exit-plan-amount.pending { background: #5f6863; }
-.inventory-main .exit-plan-amount span, .inventory-main .exit-plan-amount small { color: #f0f4f1; }
+.inventory-main .exit-plan .exit-plan-amount { color: #283d31; background: #f4f7f5; border: 1px solid #dfe8e2; }
+.inventory-main .exit-plan-amount > span, .inventory-main .exit-plan-amount small { color: #526358; }
 .inventory-main .exit-plan-amount strong { overflow-wrap: anywhere; }
 .inventory-main .exit-plan-title h2 { font-size: 15px; }
 .inventory-main .exit-plan dl > div, .inventory-main .decision-hero-block p { font-size: 12px; line-height: 1.5; }
@@ -24,7 +23,7 @@
 .inventory-main .exit-plan dd { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .inventory-main .exit-plan dt { flex-shrink: 0; }
 .inventory-main .exit-plan dd small, .inventory-main .exit-plan p, .inventory-main .exit-plan dt { color: #596960; }
-.inventory-main .exit-plan p, .inventory-main .exit-plan-amount span, .inventory-main .exit-plan-amount small,
+.inventory-main .exit-plan p, .inventory-main .exit-plan-amount > span, .inventory-main .exit-plan-amount small,
 .inventory-main .exit-plan dd small, .inventory-main .cost-summary-section .inventory-rule-note,
 .inventory-main .inventory-check-row small, .inventory-main .decision-comparison small { font-size: 11px; line-height: 1.55; }
 .inventory-main .exit-rate-detail { display: block; }
@@ -39,7 +38,8 @@
 .inventory-main .exit-comparison th { text-align: inherit; font-weight: 600; }
 .inventory-main .exit-comparison th:first-child { text-align: left; }
 .inventory-main .exit-comparison thead { background: #f5f7f6; color: #58675e; }
-.inventory-main .exit-comparison tbody tr:last-child { font-weight: 700; background: #eff6f1; color: #265238; }
+.inventory-main .exit-comparison tbody tr:last-child { font-weight: 700; background: #f4f7f5; color: #34453b; }
+.inventory-main .exit-plan dl .net { color: #30453a; background: #f4f7f5; }
 .inventory-main .exit-break-even { padding: 0 18px; margin: 15px 0; color: #34453b; font-size: 13px; line-height: 1.65; }
 .inventory-main .exit-break-even strong { color: #246244; font-size: 16px; }
 .inventory-main .exit-break-even small { display: block; font-size: 11px; color: #53655a; }
@@ -62,9 +62,9 @@
 .inventory-main .inventory-help svg { flex: none; color: #397457; }
 .inventory-main .inventory-help:hover { text-decoration: underline; text-underline-offset: 3px; }
 .inventory-main .inventory-help:focus-visible { outline: 2px solid #bf8d24; outline-offset: 2px; }
-.inventory-main .exit-plan-amount .inventory-help,
+.inventory-main .exit-plan-amount .inventory-help { font-size: 13px; font-weight: 600; color: #30453a; }
 .inventory-main .inventory-result-hero .inventory-help { font-size: 13px; font-weight: 600; color: #fff; }
-.inventory-main :is(.inventory-result-hero,.exit-plan-amount,.decision-comparison) .inventory-help svg { color: #ffe09a; }
+.inventory-main :is(.inventory-result-hero,.decision-comparison) .inventory-help svg { color: #ffe09a; }
 .inventory-main .inventory-summary-grid .inventory-help { color: #42574c; font-size: 11px; }
 .inventory-main .inventory-guide-strip {
   display: flex; justify-content: space-between; align-items: center; gap: 15px;
@@ -122,26 +122,47 @@
   .inventory-main .exit-plan-amount .inventory-help { color: #000; }
 }
 
+/* Shared pricing and signed results */
+.inventory-main { --income: #116d40; --expense: #bd3029; --neutral-amount: #526358; }
+.inventory-main .decision-comparison { --income: #8ce5b1; --expense: #ffaba2; --neutral-amount: #e4ebe7; }
+.inventory-main .inventory-money { display: inline; font-size: inherit; font-variant-numeric: tabular-nums; }
+.inventory-main .inventory-money.money-gain, .inventory-main .clearance-table-wrap td button.money-gain { color: var(--income); }
+.inventory-main .inventory-money.money-loss, .inventory-main .clearance-table-wrap td button.money-loss { color: var(--expense); }
+.inventory-main .inventory-money.money-neutral, .inventory-main .clearance-table-wrap td button.money-neutral { color: var(--neutral-amount); }
+.inventory-main .inventory-input-panel .field-label { min-width: 0; align-content: end; }
+.inventory-main .inventory-input-panel .field-label > span { flex-wrap: wrap; row-gap: 3px; }
+.inventory-pricing .inventory-form-grid { align-items: end; }
+.inventory-pricing .field-label input { min-width: 0; font-size: 13px; }
+.inventory-pricing .exit-hint { margin-top: -4px; }
+.inventory-sales-fees { border-top: 1px solid #e5eae6; padding-top: 11px; color: #365542; font-size: 12px; font-weight: 650; }
+.inventory-horizon { padding: 10px 12px; color: #46574e; background: #f3f7f4; border-radius: 6px; font-size: 12px; line-height: 1.65; }
+.inventory-horizon p { margin: 0; }
+.inventory-horizon > div { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-top: 3px; }
+.inventory-horizon .inventory-help { color: #246244; font-weight: 650; }
+
 /* 05 · 清货品结论 */
 .inventory-main .clearance-section { container-type: inline-size; font-variant-numeric: tabular-nums; color: #30453a; }
 .clearance-section .inventory-section-heading { flex-wrap: wrap; gap: 12px; }
 .clearance-section .inventory-section-heading h2 { font-size: 16px; }
 .clearance-section .inventory-section-heading p, .clearance-section .exit-hint { font-size: 12px; line-height: 1.6; color: #58685e; }
 .clearance-section .sync-exit-qty { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; }
-.clearance-inputs .inventory-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; align-items: end; }
+.clearance-setup { display: grid; grid-template-columns: minmax(145px, 20%) 1fr; align-items: end; gap: 16px; }
+.clearance-fee-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding: 10px 13px; font-size: 12px; color: #4f6357; background: #f4f7f5; border-radius: 6px; }
+.clearance-fee-summary > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; line-height: 1.6; }
+.clearance-fee-summary b { color: #284637; font-size: 13px; }
 .clearance-inputs .field-label { min-width: 0; font-size: 12px; }
 .clearance-inputs .field-label > span { flex-wrap: wrap; }
-.clearance-inputs .field-label small, .clearance-auto { margin-left: auto; color: #276041; font-size: 11px; }
+.inventory-pricing .field-label small, .clearance-auto { margin-left: auto; color: #276041; font-size: 11px; }
 .clearance-auto { background: none; padding: 0; border: 0; cursor: pointer; text-decoration: underline; }
-.clearance-inputs #clearance-fba::placeholder { color: #48634e; opacity: 1; }
+.inventory-pricing #clearance-fba::placeholder { color: #48634e; opacity: 1; }
 .clearance-eligibility { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; font-weight: 600; }
 .clearance-eligibility input { width: 15px; height: 15px; accent-color: #276041; margin: 0; }
 .clearance-eligibility small { color: #58685e; font-size: 12px; font-weight: 400; }
 .clearance-assumptions { font-size: 12px; line-height: 1.65; color: #526358; margin: 14px 18px 0; }
-.clearance-inputs .field-label input, .clearance-slot {
+.inventory-pricing .field-label input, .clearance-inputs .field-label input, .clearance-slot {
   min-width: 0; height: 36px; background: #fff8df; border: 1px solid #e0ce96; border-radius: 5px; color: #29372f;
 }
-.clearance-inputs input:focus, .clearance-slot:focus-within { outline: 2px solid #b78d24; outline-offset: 1px; }
+.inventory-pricing .field-label input:focus, .clearance-inputs input:focus, .clearance-slot:focus-within { outline: 2px solid #b78d24; outline-offset: 1px; }
 .clearance-scenarios { padding: 0; margin: 0; border: none; min-width: 0; }
 .clearance-scenarios legend { padding: 0; font-size: 12px; font-weight: 650; margin-bottom: 7px; }
 .clearance-scenarios legend small { color: #657369; font-size: 11px; font-weight: 400; margin-left: 6px; }
@@ -155,7 +176,7 @@
 .clearance-summary, .clearance-detail dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 16px 18px 0; }
 .clearance-summary > div { padding: 12px; border-radius: 6px; background: #f3f6f4; border: 1px solid #e0e7e2; }
 .clearance-summary > div:first-child { background: #ecf6ef; border-color: #b5d4bf; }
-.clearance-summary span, .clearance-detail dt { font-size: 12px; color: #4d6256; }
+.clearance-summary > div > span, .clearance-detail dt { font-size: 12px; color: #4d6256; }
 .clearance-summary strong, .clearance-summary small { display: block; margin-top: 6px; overflow-wrap: anywhere; }
 .clearance-summary strong { font-size: clamp(15px, 2.25cqi, 21px); }
 .clearance-summary small { font-size: 11px; color: #54665b; }
@@ -176,8 +197,6 @@
 .clearance-table-wrap td button:hover, .clearance-table-wrap td button[aria-expanded="true"] { background: #e8f4ed; }
 .clearance-table-wrap td button:focus-visible { outline: 2px solid #34664c; outline-offset: -4px; }
 .clearance-table-wrap td button[data-best="true"] { box-shadow: inset 0 0 0 2px #bc8b18; background: #fff8dc; }
-.clearance-section .clearance-gain, .clearance-table-wrap td button.clearance-gain { color: #127045; }
-.clearance-section .clearance-loss, .clearance-table-wrap td button.clearance-loss { color: #b03930; }
 .clearance-detail { background: #f6f9f7; padding: 14px 16px; border-radius: 6px; margin: 0 18px 16px; }
 .clearance-detail h3 { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; }
 .clearance-detail h3 span { font-size: 12px; color: #356646; }
@@ -190,10 +209,10 @@
 .clearance-periods :is(th, td) { padding: 8px; font-size: 12px; }
 .clearance-formulas p, .clearance-detail p { font-size: 12px; line-height: 1.75; margin: 9px 0 0; color: #516358; }
 @container (max-width: 700px) {
-  .clearance-summary, .clearance-detail dl, .clearance-inputs .inventory-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .clearance-summary, .clearance-detail dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .clearance-setup { grid-template-columns: 1fr; gap: 10px; }
 }
 @container (max-width: 380px) {
-  .clearance-inputs .inventory-form-grid { grid-template-columns: 1fr; }
   .clearance-summary, .clearance-detail, .clearance-table-wrap { margin-inline: 10px; }
   .clearance-summary > div { padding: 8px; }
 }
