@@ -4,20 +4,22 @@ import { numberInputValue } from "./lib/input";
 interface NumberInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "defaultValue" | "onChange"> {
   value: number | null | undefined;
   onRawChange: (value: string) => void;
+  showZero?: boolean;
 }
 
-function draftValue(value: number | null | undefined): string {
+function draftValue(value: number | null | undefined, showZero: boolean): string {
+  if (showZero && value === 0) return "0";
   const displayValue = numberInputValue(value);
   return displayValue === "" ? "" : String(displayValue);
 }
 
-function NumberInput({ value, onRawChange, onFocus, onBlur, ...props }: NumberInputProps) {
-  const [draft, setDraft] = useState(() => draftValue(value));
+function NumberInput({ value, onRawChange, onFocus, onBlur, showZero = false, ...props }: NumberInputProps) {
+  const [draft, setDraft] = useState(() => draftValue(value, showZero));
   const focused = useRef(false);
 
   useEffect(() => {
-    if (!focused.current) setDraft(draftValue(value));
-  }, [value]);
+    if (!focused.current) setDraft(draftValue(value, showZero));
+  }, [value, showZero]);
 
   const handleFocus = (event: FocusEvent<HTMLInputElement>) => {
     focused.current = true;
@@ -26,7 +28,7 @@ function NumberInput({ value, onRawChange, onFocus, onBlur, ...props }: NumberIn
 
   const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
     focused.current = false;
-    setDraft(draftValue(value));
+    setDraft(draftValue(value, showZero));
     onBlur?.(event);
   };
 
