@@ -387,34 +387,26 @@ export function forecastHoldingCosts(
   sizeTier: InventorySizeTier,
   unitVolumeCuFt: number,
   openingQuantity: number,
-  horizon: number | { days: number; remaining: number },
+  months: number,
 ): ForecastRow[] {
   const rows: ForecastRow[] = [];
-  const months = typeof horizon === "number" ? horizon : Math.ceil(horizon.days / 30);
-  const clearance = typeof horizon === "number" ? null : horizon;
   let inventory = openingQuantity;
-  const dailySales = Math.max(0, input.averageDailySales ?? 0);
+  const monthlySales = Math.max(0, input.averageDailySales ?? 0) * 30;
 
   for (let index = 0; index < months && inventory > 0; index += 1) {
-    // Only clearance has a day-level cutoff. The original plans bill full months.
-    const days = clearance ? Math.min(30, clearance.days - index * 30) : 30;
-    if (days <= 0) break;
     const openingInventory = inventory;
-    // Keep the whole unsold units in storage through the final liquidation day.
-    const closingInventory = clearance && index === months - 1
-      ? clearance.remaining
-      : Math.max(clearance?.remaining ?? 0, openingInventory - dailySales * days);
+    const closingInventory = Math.max(0, openingInventory - monthlySales);
     const averageInventory = (openingInventory + closingInventory) / 2;
     const ageDays = currentAgeDays + index * 30 + 15;
     const monthDate = shiftMonth(input.currentDate, index);
     const selectedSeason = index === 0 ? input.storageSeason : null;
     const storageAgeDays = inventoryAgeReady ? ageDays : 0;
     const storageRates = getStorageRates(monthDate, sizeTier, input.dangerousGoods, input.utilizationEligible, input.utilizationWeeks, storageAgeDays, selectedSeason);
-    const storageFee = averageInventory * unitVolumeCuFt * storageRates.totalRate * (days / 30);
+    const storageFee = averageInventory * unitVolumeCuFt * storageRates.totalRate;
     const agedRates = getAgedInventoryRate(ageDays, input.customAgedRate, input.agedSurchargeEarlyTierExempt);
     const agedVolumeFee = averageInventory * unitVolumeCuFt * agedRates.volumeRate;
     const agedFee = inventoryAgeReady && ageDays >= 181
-      ? Math.max(agedVolumeFee, averageInventory * agedRates.minimumPerUnit) * (days / 30)
+      ? Math.max(agedVolumeFee, averageInventory * agedRates.minimumPerUnit)
       : 0;
     rows.push({
       month: monthDate.slice(0, 7),
