@@ -6,7 +6,6 @@ import {
 } from "./inventory";
 
 export interface ClearanceInput {
-  listPrice: number | null;
   referralFeeRate: number | null;
   adRate: number | null;
   fulfillmentFee: number | null | undefined; // A blank field uses the rate card. Zero is a manual override.
@@ -59,7 +58,7 @@ export interface ClearanceCell {
 
 export function createClearanceInput(demo = false): ClearanceInput {
   return {
-    listPrice: demo ? 29.99 : null, referralFeeRate: 0.15, adRate: 0, fulfillmentFee: null,
+    referralFeeRate: 0.15, adRate: 0, fulfillmentFee: null,
     lowPriceFbaEligible: DEFAULT_FBA_PROFIT_INPUT.lowPriceFbaEligible,
     offSiteFee: 0, clearanceDays: demo ? 90 : null,
     dailySalesScenarios: [0, 1, 2, 3, 5], discountScenarios: [0.9, 0.8, 0.7, 0.6, 0.5],
@@ -75,8 +74,8 @@ function validRate(value: number | null): value is number {
 }
 
 // Keep half cents such as 19.99 × 0.5 from slipping just below the rounding boundary.
-export function discountedPrice(listPrice: number, discount: number) {
-  const raw = listPrice * discount;
+export function discountedPrice(averageSellingPrice: number, discount: number) {
+  const raw = averageSellingPrice * discount;
   return roundCurrency(raw + raw * Number.EPSILON);
 }
 
@@ -161,11 +160,12 @@ function clearanceHoldingCosts(
 export function calculateClearance(
   input: InventoryInput, config: ClearanceInput, base = calculateInventoryCosts(input),
 ) {
-  const { listPrice, referralFeeRate, adRate, clearanceDays, offSiteFee } = config;
+  const { referralFeeRate, adRate, clearanceDays, offSiteFee } = config;
   const { unitCost, firstMileCostPerUnit, averageSellingPrice, recoveryRate, dangerousGoods } = input;
   const { packageClassification: profile, inventoryAgeReady } = base;
   const inventory = Math.floor(input.currentInventory);
   const validInventory = Number.isSafeInteger(inventory) && inventory > 0;
+  const validAsp = Number.isFinite(averageSellingPrice) && averageSellingPrice > 0;
   const deadline = clearanceDays !== null && Number.isInteger(clearanceDays) && clearanceDays >= 1 && clearanceDays <= 365
     ? clearanceDays : null;
   const requiredDailySales = validInventory && deadline ? inventory / deadline : null;
@@ -176,8 +176,8 @@ export function calculateClearance(
   const margin = validRate(referralFeeRate) && validRate(adRate) ? 1 - (referralFeeRate + adRate) : null;
   // Match the fee band to the transaction price *after* cent rounding, once per column.
   const columns = config.discountScenarios.map(discount => {
-    const price = nonNegative(listPrice) && listPrice > 0 && validRate(discount) && discount > 0
-      ? discountedPrice(listPrice, discount) : null;
+    const price = validAsp && validRate(discount) && discount > 0
+      ? discountedPrice(averageSellingPrice, discount) : null;
     if (!nonNegative(price)) return { discount, price: null, fulfillmentFee: null, breakEvenPrice: null };
     const fee = config.fulfillmentFee ?? (period
       ? automaticDelivery(input, base, price, period, config.lowPriceFbaEligible) : null);
@@ -195,7 +195,7 @@ export function calculateClearance(
     if (!validInventory) return unavailableRow("请填写大于 0 的当前库存。");
     if (!inventoryAgeReady) return unavailableRow("请填写有效的入仓日期与当前日期，当前日期不能早于入仓日期。");
     if (!profile.valid) return unavailableRow("请补齐包装长、宽、高和含包装实际重量。");
-    if (!nonNegative(listPrice) || !listPrice) return unavailableRow("请填写大于 0 的原价。");
+    if (!validAsp) return unavailableRow("请在左侧“售价与费用”填写大于 0 的 ASP / 平均售价。");
     if (!deadline) return unavailableRow("清货期限须为 1–365 天的整数。");
     if (!nonNegative(dailySales)) return unavailableRow("请填写非负日销，无销量请填 0。");
     if (cost === null) return unavailableRow("请填写正数采购成本和头程成本，无头程请填 0。");
@@ -206,8 +206,8 @@ export function calculateClearance(
     const remaining = inventory - sold;
     const days = dailySales > 0 ? Math.min(deadline, inventory / dailySales) : deadline;
     if (remaining > 0 && dangerousGoods) return unavailableRow("危险品不能批清剩余库存，仅可测算按期售罄的组合。");
-    if (remaining > 0 && (!nonNegative(averageSellingPrice) || !averageSellingPrice || !validRate(recoveryRate) || !recoveryRate)) {
-      return unavailableRow("有剩余库存，须填写大于 0 的 ASP 和预计回收率。");
+    if (remaining > 0 && (!validRate(recoveryRate) || !recoveryRate)) {
+      return unavailableRow("有剩余库存，须填写大于 0 的预计回收率。");
     }
     const holding = clearanceHoldingCosts(calendar, inventory, dailySales, days, remaining);
     // This per-unit amount already includes the separately rounded 15% fee
