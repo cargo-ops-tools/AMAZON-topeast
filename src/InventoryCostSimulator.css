@@ -133,6 +133,11 @@
 .clearance-inputs .field-label > span { flex-wrap: wrap; }
 .clearance-inputs .field-label small, .clearance-auto { margin-left: auto; color: #276041; font-size: 11px; }
 .clearance-auto { background: none; padding: 0; border: 0; cursor: pointer; text-decoration: underline; }
+.clearance-inputs #clearance-fba::placeholder { color: #48634e; opacity: 1; }
+.clearance-eligibility { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; font-weight: 600; }
+.clearance-eligibility input { width: 15px; height: 15px; accent-color: #276041; margin: 0; }
+.clearance-eligibility small { color: #58685e; font-size: 12px; font-weight: 400; }
+.clearance-assumptions { font-size: 12px; line-height: 1.65; color: #526358; margin: 14px 18px 0; }
 .clearance-inputs .field-label input, .clearance-slot {
   min-width: 0; height: 36px; background: #fff8df; border: 1px solid #e0ce96; border-radius: 5px; color: #29372f;
 }
@@ -179,7 +184,10 @@
 .clearance-detail dl { margin: 12px 0; gap: 12px; }
 .clearance-detail dd { margin: 3px 0 0; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 .clearance-formulas { border-top: 1px solid #dce4de; padding: 14px 18px; }
-.clearance-formulas summary { font-size: 13px; color: #285b3e; font-weight: 650; cursor: pointer; }
+.clearance-formulas summary, .clearance-periods summary { font-size: 13px; color: #285b3e; font-weight: 650; cursor: pointer; }
+.clearance-periods { margin-top: 12px; }
+.clearance-periods .clearance-table-wrap { margin: 10px 0 0; background: #fff; }
+.clearance-periods :is(th, td) { padding: 8px; font-size: 12px; }
 .clearance-formulas p, .clearance-detail p { font-size: 12px; line-height: 1.75; margin: 9px 0 0; color: #516358; }
 @container (max-width: 700px) {
   .clearance-summary, .clearance-detail dl, .clearance-inputs .inventory-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

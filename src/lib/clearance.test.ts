@@ -40,73 +40,157 @@ describe("clearance economics", () => {
     const plan = run();
     expect(plan.best).toMatchObject({
       price: 18, sold: 210, remaining: 210, days: 30, unitProfit: 0.80, salesProfit: 168,
-      liquidationNetRecovery: 140.70, liquidationPnl: -2064.30, holdingCost: 279.01,
-      offSiteFee: 30, netPnl: -2205.31, loss: 2205.31,
+      liquidationNetRecovery: 140.70, liquidationPnl: -2064.30,
+      storageFee: 119.50, agedFee: 105.74, holdingCost: 225.24,
+      offSiteFee: 30, netPnl: -2151.54, loss: 2151.54,
     });
     expect(plan.bestOnTime).toBeNull();
     expect(plan.requiredDailySales).toBe(14);
-    expect(plan.breakEvenPrice).toBe(17.06);
+    expect(plan.columns[0].breakEvenPrice).toBe(17.06);
   });
 
   it("stops after 20 days when sold out early, with no recovery inputs required", () => {
     const plan = run({ dailySalesScenarios: [21], clearanceDays: 45 }, { averageSellingPrice: 0, recoveryRate: 0 });
     expect(plan.bestOnTime).toMatchObject({
       sold: 420, remaining: 0, days: 20, liquidationNetRecovery: 0, liquidationPnl: 0,
-      holdingCost: 124.01, netPnl: 181.99, loss: 0,
+      storageFee: 71.68, agedFee: 46.14, holdingCost: 117.82, netPnl: 188.18, loss: 0,
     });
   });
 
-  it("holds all unsold units through half of January, switching season and age tier", () => {
+  it("holds the remainder through January 31, switching season and age tier independently", () => {
     const [zero, partial] = run({ dailySalesScenarios: [0, 2], clearanceDays: 45 }).rows;
     expect(zero[0].result).toMatchObject({
-      sold: 0, remaining: 420, days: 45, salesProfit: 0, holdingCost: 669.16, netPnl: -4827.76,
+      sold: 0, remaining: 420, days: 45, salesProfit: 0, offSiteFee: 30,
+      storageFee: 183.72, agedFee: 388.87, holdingCost: 572.59, netPnl: -4731.19,
     });
-    // December: average 390 units at 2.40 + 1.50. January: 345 at 0.78 + 5.45 for 15/30 days.
+    // 14 peak + 31 off-peak days. Ages 240, 241–270 and 271–284 span 1, 30 and 14 days.
     expect(partial[0].result).toMatchObject({
-      sold: 90, remaining: 330, days: 45, liquidationPnl: -3243.90, holdingCost: 589.52, netPnl: -3791.42,
+      sold: 90, remaining: 330, days: 45, liquidationPnl: -3243.90,
+      storageFee: 169.36, agedFee: 334.06, holdingCost: 503.42, netPnl: -3705.32,
     });
   });
 
   it("floors cumulative sales, tolerates floating point noise and retains whole unsold units", () => {
     expect(run({ clearanceDays: 100, dailySalesScenarios: [0.29] }).best?.sold).toBe(29);
     expect(run({ clearanceDays: 15, dailySalesScenarios: [0.05] }).best)
-      .toMatchObject({ sold: 0, remaining: 420, holdingCost: 186.01 });
+      .toMatchObject({ sold: 0, remaining: 420, holdingCost: 179.27 });
   });
 
   it("rounds the discounted price and unit profit before multiplying by sales", () => {
     expect(run({ listPrice: 19.99, discountScenarios: [0.5] }).best?.price).toBe(10);
     const [higher, lower] = run({ listPrice: 19.99, adRate: 0.07, discountScenarios: [0.9, 0.8] }).rows[0];
-    expect(higher.result).toMatchObject({ price: 17.99, unitProfit: -0.47, salesProfit: -98.70, netPnl: -2472.01 });
-    expect(lower.result).toMatchObject({ price: 15.99, unitProfit: -2.03, salesProfit: -426.30, netPnl: -2799.61 });
+    expect(higher.result).toMatchObject({ price: 17.99, unitProfit: -0.47, salesProfit: -98.70, netPnl: -2418.24 });
+    expect(lower.result).toMatchObject({ price: 15.99, unitProfit: -2.03, salesProfit: -426.30, netPnl: -2745.84 });
+  });
+
+  it("uses the same rounded landed unit cost for sales and liquidation", () => {
+    const { rows } = run({ dailySalesScenarios: [0, 1] },
+      { currentInventory: 1000, unitCost: 8.004, firstMileCostPerUnit: 2.504 });
+    // $10.508 rounds to $10.51 before either quantity is applied.
+    expect(rows[0][0].result?.liquidationPnl).toBe(-9840);
+    expect(rows[1][0].result).toMatchObject({ unitProfit: 0.79, remaining: 970, liquidationPnl: -9544.80 });
   });
 
   it("ranks profitable and loss-making plans by net P&L and filters on-time choices separately", () => {
     const grid = { dailySalesScenarios: [0, 14], discountScenarios: [0.5, 0.9] };
-    expect(run(grid).best).toMatchObject({ dailySales: 14, discount: 0.9, netPnl: 119.99 });
+    expect(run(grid).best).toMatchObject({ dailySales: 14, discount: 0.9, netPnl: 143.53 });
     const loss = run({ ...grid, listPrice: 3 });
     expect(loss.best?.dailySales).toBe(0);
     expect(loss.bestOnTime).toMatchObject({ dailySales: 14, discount: 0.9 });
   });
 
   it("applies special handling to liquidation only", () => {
-    expect(run({}, { specialHandling: true }).best).toMatchObject({ liquidationNetRecovery: 77.70, holdingCost: 279.01 });
+    expect(run({}, { specialHandling: true }).best).toMatchObject({ liquidationNetRecovery: 77.70, holdingCost: 225.24 });
+  });
+});
+
+describe("fulfillment by discounted selling price", () => {
+  const auto = { listPrice: 16.99, discountScenarios: [1, 0.5], fulfillmentFee: null };
+
+  it.each([
+    { currentDate: "2026-12-18", regular: 7.33, low: 6.48 },
+    { currentDate: "2027-02-17", regular: 7.09, low: 6.05 },
+  ])("charges different fees in the same row on $currentDate", ({ currentDate, regular, low }) => {
+    const { columns, rows } = run(auto, { currentDate });
+    expect(columns[0]).toMatchObject({ price: 16.99, fulfillmentFee: regular });
+    expect(columns[1]).toMatchObject({ price: 8.50, fulfillmentFee: low });
+    expect(rows[0].map(cell => cell.result?.fulfillmentFee)).toEqual([regular, low]);
   });
 
-  it("can auto-match fulfillment or override the fee with zero", () => {
-    expect(run({ fulfillmentFee: null }).fulfillmentFee).toBe(7.33);
-    expect(run({ fulfillmentFee: null }, { currentDate: "2027-02-17" }).fulfillmentFee).toBe(7.09);
-    expect(run({ fulfillmentFee: null }, { dangerousGoods: true }).fulfillmentFee).toBe(8.22);
-    expect(run({ fulfillmentFee: null }, { currentDate: "2027-10-15" }).best).toBeNull();
+  it("rounds prices before applying both boundaries and ranks with each column's own fee", () => {
+    const plan = run({ ...auto, listPrice: 19.99, discountScenarios: [0.5, 0.4997] });
+    expect(plan.columns[0]).toMatchObject({ price: 10, fulfillmentFee: 7.33, breakEvenPrice: 20.98 });
+    expect(plan.columns[1]).toMatchObject({ price: 9.99, fulfillmentFee: 6.48, breakEvenPrice: 19.98 });
+    expect(plan.best).toMatchObject({ price: 9.99, fulfillmentFee: 6.48, breakEvenPrice: 19.98 });
+    const high = run({ ...auto, listPrice: 100, discountScenarios: [0.5, 0.5001] });
+    expect(high.columns.map(column => column.fulfillmentFee)).toEqual([7.33, 7.60]);
+  });
+
+  it("uses the low-price eligibility switch when the rate card supports it", () => {
+    const disabled = { ...auto, lowPriceFbaEligible: false };
+    expect(run(disabled, { currentDate: "2027-02-17" }).columns[1].fulfillmentFee).toBe(7.09);
+    expect(run(disabled).columns[1].fulfillmentFee).toBe(6.48);
+  });
+
+  it("uses a manual zero in every column and resumes automatic matching after clearing it", () => {
+    const manual = run({ ...auto, fulfillmentFee: 0 });
+    expect(manual.rows[0].map(cell => cell.result?.fulfillmentFee)).toEqual([0, 0]);
     expect(run({ fulfillmentFee: 0 }).best?.unitProfit).toBe(4.80);
+    expect(run({ ...auto, fulfillmentFee: undefined }).columns).toEqual(run(auto).columns);
   });
 
-  it("accepts both deadline endpoints, including fractional sellout and a 13th partial month", () => {
+  it("matches dangerous goods and only requires a supported rate period for automatic sales", () => {
+    expect(run({ fulfillmentFee: null, dailySalesScenarios: [14] }, { dangerousGoods: true })
+      .best?.fulfillmentFee).toBe(8.22);
+    const outside = { currentDate: "2027-10-15" };
+    expect(run(auto, outside).best).toBeNull();
+    expect(run({ ...auto, dailySalesScenarios: [0] }, outside).best?.salesProfit).toBe(0);
+    expect(run({ fulfillmentFee: 4 }, outside).best?.fulfillmentFee).toBe(4);
+  });
+});
+
+describe("daily clearance holding fees", () => {
+  const noSales = { dailySalesScenarios: [0] };
+
+  it.each([
+    { currentDate: "2026-12-22", storageFee: 125.91 }, // 10 peak + 20 off-peak days
+    { currentDate: "2026-09-20", storageFee: 172.27 }, // 11 off-peak + 19 peak days
+  ])("charges the calendar seasons from $currentDate regardless of the monthly selector", ({ currentDate, storageFee }) => {
+    const plan = run(noSales, { currentDate, inboundDate: currentDate });
+    expect(plan.best).toMatchObject({ storageFee, agedFee: 0, holdingCost: storageFee });
+  });
+
+  it.each([
+    { age: 250, inboundDate: "2026-04-12", clearanceDays: 30, agedFee: 256.12 },
+    { age: 265, inboundDate: "2026-03-28", clearanceDays: 30, agedFee: 444.51 },
+    { age: 255, inboundDate: "2026-04-07", clearanceDays: 60, agedFee: 849.92 },
+    { age: 170, inboundDate: "2026-07-01", clearanceDays: 30, agedFee: 30.21 },
+    { age: 160, inboundDate: "2026-07-11", clearanceDays: 30, agedFee: 14.31 },
+  ])("prorates each tier from age $age for $clearanceDays days", ({ inboundDate, clearanceDays, agedFee }) => {
+    expect(run({ ...noSales, clearanceDays }, { inboundDate }).best?.agedFee).toBe(agedFee);
+  });
+
+  it("respects utilization, early-tier exemption and custom rates on the day each applies", () => {
+    const twoDays = { ...noSales, clearanceDays: 2 };
+    expect(run(twoDays, { inboundDate: "2026-11-18", utilizationEligible: true, utilizationWeeks: 22 })
+      .best?.storageFee).toBe(16.66); // age 30 to 31
+    expect(run(twoDays, { inboundDate: "2026-03-23", agedSurchargeEarlyTierExempt: true })
+      .best?.agedFee).toBe(17.33); // age 270 to 271
+    expect(run(twoDays, { inboundDate: "2026-06-21", customAgedRate: 2 })
+      .best?.agedFee).toBe(6.36); // age 180 to 181
+  });
+
+  it("keeps the per-item minimum for small items as their age increases from 455 to 456", () => {
+    const plan = run({ ...noSales, clearanceDays: 2 },
+      { inboundDate: "2025-09-19", packageLengthCm: 1, packageWidthCm: 1, packageHeightCm: 1 });
+    expect(plan.best?.agedFee).toBe(9.10); // 420 × (0.30 + 0.35) / 30
+  });
+
+  it("accepts both deadline endpoints, including fractional sellout and all 365 days", () => {
     expect(run({ clearanceDays: 1, dailySalesScenarios: [840] }).best)
-      .toMatchObject({ remaining: 0, days: 0.5, holdingCost: 3.10 });
-    const year = run({ clearanceDays: 365, dailySalesScenarios: [0] }).best!;
-    const fullYear = calculateInventoryCosts({ ...inventory, averageDailySales: 0, forecastMonths: 13 }).forecast;
-    const twelve = fullYear.slice(0, 12).reduce((sum, month) => sum + month.totalFee, 0);
-    expect(year.holdingCost).toBeCloseTo(twelve + fullYear[12].totalFee * 5 / 30, 2);
+      .toMatchObject({ remaining: 0, days: 0.5, storageFee: 1.91, agedFee: 0.79, holdingCost: 2.70 });
+    expect(run({ ...noSales, clearanceDays: 365 }).best)
+      .toMatchObject({ days: 365, storageFee: 1379.14, agedFee: 7583.77, holdingCost: 8962.91 });
   });
 });
 
@@ -130,9 +214,9 @@ describe("unavailable clearance combinations", () => {
   });
 
   it("hides the break-even price if there is no positive share of sales left", () => {
-    expect(run({ referralFeeRate: 0.1445, adRate: 0.8555 }).breakEvenPrice).toBeNull();
+    expect(run({ referralFeeRate: 0.1445, adRate: 0.8555 }).columns[0].breakEvenPrice).toBeNull();
     const plan = run({ adRate: 0.85 });
-    expect(plan.breakEvenPrice).toBeNull();
+    expect(plan.columns[0].breakEvenPrice).toBeNull();
     expect(plan.best?.netPnl).toBeLessThan(0);
   });
 
@@ -140,7 +224,10 @@ describe("unavailable clearance combinations", () => {
     const { rows } = run({ dailySalesScenarios: [0, 7], discountScenarios: [0, 1.01, 1] });
     expect(rows[1].map(cell => cell.result?.price ?? null)).toEqual([null, null, 20]);
     const csv = buildClearanceCsv(rows);
-    expect(csv.trim().split(/\r?\n/)).toHaveLength(7);
+    const lines = csv.trim().split(/\r?\n/).map(line => line.split(","));
+    expect(lines).toHaveLength(7);
+    expect(lines.every(line => line.length === 18)).toBe(true);
+    expect(lines[6].slice(-4)).toEqual(["4.00", "17.06", "119.50", "105.74"]);
     expect(rows[1][0].reason).toBeTruthy();
     expect(csv).toContain(rows[1][0].reason);
     expect(csv).toContain("140.7");
