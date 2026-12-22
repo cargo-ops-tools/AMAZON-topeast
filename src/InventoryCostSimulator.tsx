@@ -23,6 +23,7 @@ import {
 import {
   calculateInventoryCosts,
   getStorageSeasonFromDate,
+  roundCurrency,
   type InventoryInput,
   type InventoryResult,
 } from "./lib/inventory";
@@ -193,6 +194,25 @@ type FieldNote = {
   showMonths?: boolean;
 };
 
+function horizonHint(input: InventoryInput, result: InventoryResult) {
+  const months = result.forecastMonths;
+  const last = result.forecast.at(-1);
+  if (!months) return "例如填 12，最多算 12 个月。若第 6 个月卖完，只算前 6 个月。";
+  if (!result.projectedHoldingCostReady || !last) return `最多算 ${months} 个月，提前卖完就算到卖完当月。`;
+  if (input.averageDailySales === 0) return `日销为 0，若不处理，${input.currentInventory} 件将计满 ${months} 个月。`;
+  if (last.closingInventory > 0) {
+    return `若不处理，第 ${months} 个月末预计还剩 ${Math.ceil(last.closingInventory)} 件。之后的费用不计入本次对比。`;
+  }
+  return `最多算 ${months} 个月。按日销 ${input.averageDailySales} 件，预计第 ${result.forecast.length} 个月卖完，只计 ${result.forecast.length} 个月。`;
+}
+
+function recoveryHint(input: InventoryInput) {
+  if (!input.recoveryRate) return "有余货要批清时，回收率须大于 0。填 7.5 表示按平均售价的 7.5% 回收。";
+  const asp = input.averageSellingPrice || 20;
+  const gross = roundCurrency(asp * input.recoveryRate);
+  return `${input.averageSellingPrice ? "" : "例如 "}ASP ${dollars(asp)} × ${roundCurrency(input.recoveryRate * 100)}% = 每件毛回收 ${dollars(gross)}，还要扣佣金和处理费。`;
+}
+
 function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
   const p = r.packageClassification;
   const qty = r.liquidationQuantity;
@@ -258,12 +278,11 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
   const compare = note("方案对比");
 
   return {
-    horizon: base("推演月数（1–24）", "选择从本月开始，最多比较几个月的仓储费和老化费。不处理、移除和批清都按同一时段估算各自剩余库存的费用。只用 05 清货品结论时可留空。",
-      "每月预计销量 = 平均日销 × 30。最多计算所填月数，库存售罄后停止。", [
-        r.forecastMonths ? `本次最多推演 ${r.forecastMonths} 个月。日销为 0 时，按现有库存计满这段时间。`
-          : "例如填 3，就比较从本月起 3 个月的持有费。超过这段时间的费用不计入本次对比。",
-        pending || `不处理时共有 ${r.forecast.length} 个月计费，预计持有费 ${dollars(hold)}。`,
-        "05 使用单独的清货期限。例如清货期限填 30 天，就只计算这 30 天内的持有费，余货在期末转入批清。",
+    horizon: base("推演月数（1–24）", "从所填当前日期的月份开始，往后估算几个月的仓储费和老化费。想看一个季度就填 3，想看一年就填 12。留空或填 0 时暂停月度推演。",
+      "每月预计销量 = 平均日销 × 30。03 对比各方案在同一期限内的持有费，04 展示不处理时每月的费用。", [
+        horizonHint(input, r),
+        pending || `不处理时，${stock} 件库存预计产生 ${dollars(hold)} 持有费。售罄当月按月均库存估算。`,
+        "超过期限的余货不会自动批清。05 单独按清货天数推算，期末才把余货转入批清。",
       ], true),
     holding: base("未来持有费", "假设继续按当前日销销售，不移除也不批清，预计还要付给平台的仓储费用。" + forecastNote,
       "各月仓储费（含库容附加费）之和 + 各月老化费之和",
@@ -296,9 +315,23 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
       pending ? [pending] : [`首月末　${stock} − ${input.averageDailySales} × 30，最低为 0，预计剩 ${number(r.forecast[0].closingInventory)} 件`,
         `月均 ${number(r.forecast[0].averageInventory)} 件，估计月中库龄 ${r.forecast[0].ageDays} 天。`,
         `首月　${dollars(r.forecast[0].storageFee)} + ${dollars(r.forecast[0].agedFee)} ≈ ${dollars(r.forecast[0].totalFee)}`], true),
-    removalQty: remove("移除数量与剩余库存", "按整件计算，超过当前库存时只取实际可处理的件数。移除与批清是两个独立方案。",
-      "剩余库存 = 当前库存 − 实际移除数量", [`${stock} − ${removed} = ${stock - removed} 件`]),
-    fee: remove("单件移除费", "按每件商品从 FBA 退回或弃置的预计收费计算。手动金额优先于自动费率。",
+    removalQty: remove("移除数量与剩余库存", "填现在准备从 FBA 退回或弃置的总件数。填 0 或留空就跳过移除方案。数量超过库存时，最多按现有库存计算。",
+      "移除后仍计仓储费的件数 = 当前库存 − 实际移除数量", [
+        stock && removed ? `${stock} − ${removed} = ${stock - removed} 件` : "例如库存 420 件，移除 210 件，剩余 210 件继续计费。",
+        "若想对比同一批货退回和批清哪种划算，两边填相同数量。系统分别试算，不会把两次数量相加。",
+      ]),
+    exitMode: remove("退回仓库与弃置", "退回仓库后可以转售，弃置后没有商品可卖。两种方式都要考虑平台移除费。",
+      "移除后净节省 = 少付的持有费 − 平台移除费。预计现金变化还要加上退回后的净回款。", [
+        disposal ? "已选弃置，回款按 $0.00 计算，之前填的退回报价暂不参与计算。"
+          : "已选退回仓库。还没有尾货商报价时，净回款可以留空，先看移除后净节省。",
+        missingRemoval || `本次${mode} ${removed} 件，预计移除费 ${dollars(r.removalTotalFee)}。`,
+      ]),
+    special: remove("特殊处理商品", "仅在卖家后台认定为特殊处理商品时勾选。移除费和批清处理费按大件档估算，月仓储的尺寸档不变。",
+      "特殊处理或危险品使用大件费档，其他商品按包装尺寸匹配。手填移除费只覆盖移除单价。", [
+        input.dangerousGoods ? "危险品自动按特殊处理计费，不能参与批清。" : `当前移除与批清费档为${feeTierLabel(input, r)}。`,
+        "箱包等类目的老化费豁免需要单独设置。",
+      ]),
+    fee: remove("单件移除费", "默认按尺寸档和计费重自动估算。若后台提供了每件实际移除费，可勾选后输入美元单价。手填时留空表示待填，填 0 表示免收，取消勾选恢复自动。",
       "自动按移除费档和计费重匹配，或使用手动单价", r.removalFeeReady ?
         [`${removalRateDetail(input, r)}，每件 ${dollars(r.removalFeePerUnit)}`] : [removalRateDetail(input, r)]),
     removalTotal: remove("预计总移除费用", "平台收取的移除费。页面用负号表示支出，计算净节省时只扣一次。",
@@ -313,16 +346,19 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
     perRemoval: remove("平均每件净节省", "把此次移除产生的净节省平摊至每件移除商品，不能直接用这个数去推算移除其他数量的节省额。",
       "移除后净节省 ÷ 实际移除数量", r.removalNetSavings === null ? [pending || missingRemoval] :
         [`${dollars(r.removalNetSavings)} ÷ ${removed} ≈ ${dollars(r.removalNetSavings / removed)} / 件`]),
-    resale: remove(`${mode}后净回款 / 件`, disposal ? "弃置后没有可转售商品，按零回款计算。" : "这里填写扣掉后续费用后每件能收回的金额。平台移除费由系统另扣。",
+    resale: remove(`${mode}后净回款 / 件`, disposal ? "弃置后没有可转售商品，按零回款计算。" : "例如尾货商报价 $5/件，海外仓和运输共 $1/件，就填 4。平台移除费由系统另扣。留空时只算净节省，确定没有回款才填 0。",
       disposal ? "弃置回款固定为 0" : "尾货商报价 − 海外仓、运输、翻新等单件费用",
       recovery === null ? [noReturn] : [`${dollars(recovery)} / 件 × ${removed} 件 = ${dollars(removed * recovery)}`]),
     removalCash: remove(`${mode}后的预计现金变化`, cashMeaning,
       "移除后净节省 + 移除数量 × 每件净回款", r.removalCashImpact === null || recovery === null ? [cashR] :
         [`${dollars(r.removalNetSavings)} + ${removed} × ${term(recovery)} = ${dollars(r.removalCashImpact)}`]),
-    qty: liquidate("实际清货数量", "清算商预计接收的商品件数。按整件计算，危险品不参与批清。",
+    qty: liquidate("实际清货数量", "填现在准备交给 Amazon 批量清货的件数，留空或填 0 可跳过本方案。批清与移除分别从当前库存计算。05 按期限内卖剩的件数自动批清，不用这里的数量。",
       "填入的清货数量与当前库存取较小值", input.dangerousGoods ? [missingLiquidation] : [`清货申请 ${input.liquidationQuantity} 件，库存 ${stock} 件，按 ${qty} 件计算。`]),
-    recovery: liquidate("平均售价与预计回收率", "ASP 指平均售价。回收率是按售价估计的毛回收比例，默认 7.5% 仅用于试算，以实际报价为准。",
-      "平均售价 × 预计回收率 = 单件毛回收", r.liquidationRecoveryReady ? [grossStep] : [missingLiquidation]),
+    recovery: liquidate("平均售价与预计回收率", "预计清算商按平均售价的百分之几收货。填 7.5 表示 7.5%，页面上限为 15%。默认值仅供试算，可点下方百分比切换。",
+      "未打折的 ASP × 回收率 = 单件毛回收。扣掉毛回收的 15% 佣金及处理费后，才是净回款。", [
+        input.dangerousGoods ? missingLiquidation : recoveryHint(input),
+        r.liquidationRecoveryReady ? netStep : "05 有余货时也用这个回收率。若按期售罄，则不需要回收率。",
+      ]),
     gross: liquidate("预计毛回收", "清货尚未扣平台费用时的总报价。先将单件金额四舍五入至美分，再乘实际清货数量。",
       "单件毛回收 × 实际清货数量", r.liquidationRecoveryReady ? [grossStep, `${dollars(gross)} × ${qty} = ${dollars(r.liquidationGrossRecovery)}`] : [missingLiquidation]),
     referral: liquidate("清货佣金（15%）", "平台按每件毛回收额收取佣金。逐件四舍五入后再汇总，直接用总毛回收乘 15% 可能出现差额。",
@@ -585,6 +621,12 @@ function InventoryCostSimulator() {
   const clearanceProps = { input, plan, config, update: updateClearance };
   const guide = useMemo(() => buildFieldGuide(input, result), [input, result]);
   const [activeField, setActiveField] = useState<FieldKey | null>(null);
+  const fieldHelp = (key: FieldKey, name: string) => (
+    <button type="button" className="inventory-help input-help" aria-haspopup="dialog"
+      aria-label={`查看${name}的填写说明`} title={guide[key].meaning} onClick={() => setActiveField(key)}>
+      <Info size={15} aria-hidden="true" />
+    </button>
+  );
   const explain = (key: FieldKey, label?: string) => (
     <button type="button" className="inventory-help" aria-haspopup="dialog"
       aria-label={label === "字段说明与算式" ? label : `查看${guide[key].group}·${label ?? guide[key].label}的计算说明`}
@@ -790,54 +832,95 @@ function InventoryCostSimulator() {
               </div>
             </div>
 
-            <div className="inventory-form-section">
-              <div className="section-label"><PackageMinus size={15} /> 库存处理方案</div>
-              <div className="inventory-form-grid">
-                <label className="field-label"><span>推演月数（1–24）<RequiredBadge label="持有费必填" /></span>
-                  <input type="number" min="1" max="24" step="1" placeholder="例如 3" aria-describedby="inventory-horizon-hint"
-                    value={numberInputValue(input.forecastMonths)} onChange={(event) => update("forecastMonths", integer(event.target.value))} />
-                </label>
-                <label className="field-label"><span>移除数量（件）</span><input type="number" min="0" step="1" value={numberInputValue(input.removalQuantity)} onChange={(event) => update("removalQuantity", integer(event.target.value))} /></label>
+            <section className="inventory-form-section inventory-exit-inputs" aria-labelledby="inventory-exit-title">
+              <div className="section-label" id="inventory-exit-title"><PackageMinus size={15} /> 库存处理方案
+                <small>点击 ⓘ 查看填写说明</small>
               </div>
               <div className="inventory-horizon">
-                <p id="inventory-horizon-hint">填 3 表示从本月起，最多比较 3 个月的仓储费和老化费。售罄后停止，期末余货不自动批清。</p>
-                <div><span>05 另按清货天数计算。</span>{explain("horizon", "推演月数怎么算")}</div>
+                <div className="field-label">
+                  <span><label htmlFor="inventory-months">推演月数（1–24）</label>
+                    {fieldHelp("horizon", "推演月数")}<RequiredBadge label="持有费必填" /></span>
+                  <span id="inventory-months-purpose">从当前月份起，想看未来几个月的仓储费和老化费？</span>
+                  <input id="inventory-months" type="number" min="1" max="24" step="1" placeholder="看一个季度填 3，看一年填 12"
+                    aria-describedby="inventory-months-purpose inventory-horizon-hint"
+                    value={numberInputValue(input.forecastMonths)} onChange={(event) => update("forecastMonths", integer(event.target.value))} />
+                </div>
+                <p id="inventory-horizon-hint">
+                  {input.forecastMonths > 24 && "超过上限，按 24 个月计算。"}
+                  {horizonHint(input, result)} <b>只做 05 可留空，另填清货天数。</b>
+                </p>
               </div>
-              {input.forecastMonths > 24 && <small className="exit-hint">本次按上限 24 个月推演。</small>}
-              <div className="tier-segment exit-mode" role="group" aria-label="库存移除方式">
-                <button type="button" className={!disposal ? "active" : ""} aria-pressed={!disposal} onClick={() => update("removalMode", "return")}><b>退回仓库</b><small>可另行销售</small></button>
-                <button type="button" className={disposal ? "active" : ""} aria-pressed={disposal} onClick={() => update("removalMode", "dispose")}><b>弃置</b><small>回款按 0 计</small></button>
+              <div className="field-label">
+                <span><label htmlFor="inventory-remove-qty">移除数量（件）</label>{fieldHelp("removalQty", "移除数量")}</span>
+                <input id="inventory-remove-qty" type="number" min="0" step="1" placeholder="准备退回或弃置的件数"
+                  aria-describedby="inventory-remove-hint" value={numberInputValue(input.removalQuantity)}
+                  onChange={(event) => update("removalQuantity", integer(event.target.value))} />
+                <small className="exit-hint" id="inventory-remove-hint">
+                  {result.removalQuantity > 0
+                    ? `当前 ${input.currentInventory} 件，${removalLabel} ${result.removalQuantity} 件后，FBA 还剩 ${input.currentInventory - result.removalQuantity} 件。`
+                    : "填现在要从 FBA 移出的件数。留空或填 0 跳过移除方案。"}
+                </small>
               </div>
-              {!disposal && <label className="field-label">
-                <span>退回后预计净回款（$/件，选填）</span>
-                <input type="number" step="0.01" placeholder="留空只算仓储净节省" value={input.removalRecoveryPerUnit ?? ""} onChange={(event) => update("removalRecoveryPerUnit", event.target.value === "" ? null : Number(event.target.value))} />
-                <small className="exit-hint">填尾货商报价扣掉海外仓、运输等后续费用的金额。平台移除费由系统另扣。</small>
-              </label>}
-              <label className="inventory-check-row">
-                <input type="checkbox" disabled={input.dangerousGoods} checked={input.dangerousGoods || !!input.specialHandling} onChange={(event) => update("specialHandling", event.target.checked)} />
-                <span><b>特殊处理商品</b><small>按后台认定勾选。移除与批清用大件费档，仓储尺寸不变。箱包库龄豁免与此项独立。</small></span>
-              </label>
-              <div className="custom-rate-row removal-rate-row">
-                <label className="inventory-check-row compact">
-                  <input type="checkbox" checked={input.customRemovalFee !== null} onChange={(event) => update("customRemovalFee", event.target.checked ? (packageProfile.valid ? result.removalFeePerUnit : undefined) : null)} />
-                  <span><b>手动单件移除费</b><small>可填 0，关闭后自动匹配费率</small></span>
+              <div className="field-label">
+                <span>移除方式{fieldHelp("exitMode", "移除方式")}</span>
+                <div className="tier-segment exit-mode" role="group" aria-label="库存移除方式" aria-describedby="inventory-mode-hint">
+                  <button type="button" className={!disposal ? "active" : ""} aria-pressed={!disposal} onClick={() => update("removalMode", "return")}><b>退回仓库</b><small>收回货物，可转售</small></button>
+                  <button type="button" className={disposal ? "active" : ""} aria-pressed={disposal} onClick={() => update("removalMode", "dispose")}><b>弃置</b><small>不退回，回款为 $0</small></button>
+                </div>
+                <div className={disposal ? "exit-choice is-disposal" : "exit-choice"} id="inventory-mode-hint" role="status">
+                  {disposal ? <><b>弃置就是放弃这批货。</b>由 Amazon 处理，货物不退回，回款为 $0。平台移除费另计。</>
+                    : <>Amazon 把货退到指定仓库，之后可自行转售。平台移除费另扣。</>}
+                  {removalConfigured && <div>移除费 {result.removalQuantity} 件 × {dollars(result.removalFeePerUnit)}，预计支出 <b>{outcome(-result.removalTotalFee)}</b></div>}
+                  <small>这里只做测算，不会向 Amazon 提交申请。</small>
+                </div>
+              </div>
+              {!disposal && <div className="field-label">
+                <span><label htmlFor="inventory-resale">退回后预计净回款（$/件，选填）</label>{fieldHelp("resale", "退回后预计净回款")}</span>
+                <input id="inventory-resale" aria-describedby="inventory-resale-hint" type="number" step="0.01" placeholder="留空只算仓储净节省" value={input.removalRecoveryPerUnit ?? ""} onChange={(event) => update("removalRecoveryPerUnit", event.target.value === "" ? null : Number(event.target.value))} />
+                <small className="exit-hint" id="inventory-resale-hint">每件报价减去运输、海外仓等后续费用。未知可留空，确定无回款填 0。无需再扣平台移除费。</small>
+              </div>}
+              <div className="exit-option">
+                <label className="inventory-check-row">
+                  <input type="checkbox" disabled={input.dangerousGoods} checked={input.dangerousGoods || !!input.specialHandling} onChange={(event) => update("specialHandling", event.target.checked)} />
+                  <span><b>特殊处理商品</b><small>{input.dangerousGoods ? "危险品自动按特殊处理计费，不能批清。" : "按卖家后台认定勾选。移除与批清用大件费档，仓储尺寸不变。"}</small></span>
                 </label>
+                {fieldHelp("special", "特殊处理商品")}
+              </div>
+              <div className="custom-rate-row removal-rate-row">
+                <div className="exit-option">
+                  <label className="inventory-check-row">
+                    <input type="checkbox" checked={input.customRemovalFee !== null} onChange={(event) => update("customRemovalFee", event.target.checked ? (packageProfile.valid ? result.removalFeePerUnit : undefined) : null)} />
+                    <span><b>手动单件移除费</b><small>{input.customRemovalFee === null
+                      ? "默认按尺寸和计费重估算。有后台实际单价时再勾选。"
+                      : "填 0 表示免收，留空待填。取消勾选恢复自动。"}</small></span>
+                  </label>
+                  {fieldHelp("fee", "手动单件移除费")}
+                </div>
                 {input.customRemovalFee !== null && <label className="rate-input"><span>$ / 件</span><input aria-label="手动移除费金额" type="number" min="0" step="0.01" value={input.customRemovalFee ?? ""} onChange={(event) => update("customRemovalFee", event.target.value === "" ? undefined : numeric(event.target.value))} /></label>}
               </div>
-              <div className="section-label"><TrendingDown size={15} /> 批量清货对照</div>
+              <div className="section-label exit-liquidation-title"><TrendingDown size={15} /> 批量清货对照</div>
               {input.dangerousGoods ? <p className="exit-hint">{liquidationStatusText}</p> : <>
-                <div className="inventory-form-grid">
-                  <label className="field-label"><span>清货数量（件）</span><input type="number" min="0" step="1" value={numberInputValue(input.liquidationQuantity)} onChange={(event) => update("liquidationQuantity", integer(event.target.value))} /></label>
-                  <label className="field-label"><span>预计回收率（按售价）</span><div className="percent-input"><input type="number" min="0" max="15" step="0.1" value={numberInputValue(Number((input.recoveryRate * 100).toFixed(2)))} onChange={(event) => update("recoveryRate", Math.min(0.15, numeric(event.target.value) / 100))} /><b>%</b></div></label>
+                <small className="exit-hint">批清是将货交给清算商，扣费后可能有回款。与上方移除方案分开试算，比较时建议填相同件数。</small>
+                <div className="field-label">
+                  <span><label htmlFor="inventory-liquidate-qty">清货数量（件）</label>{fieldHelp("qty", "清货数量")}</span>
+                  <input id="inventory-liquidate-qty" aria-describedby="inventory-liquidate-hint" type="number" min="0" step="1" placeholder="现在准备批清的件数" value={numberInputValue(input.liquidationQuantity)} onChange={(event) => update("liquidationQuantity", integer(event.target.value))} />
+                  <small className="exit-hint" id="inventory-liquidate-hint">
+                    {result.liquidationQuantity > 0 ? `批清 ${result.liquidationQuantity} 件后，FBA 还剩 ${input.currentInventory - result.liquidationQuantity} 件。` : "留空或填 0 跳过本方案。"}
+                    05 自动按期末余货批清，不用这里的件数。
+                  </small>
                 </div>
                 {canMatchQuantities && <button type="button" className="sync-exit-qty" onClick={() => update("liquidationQuantity", result.removalQuantity)}>按移除数量对比批清（{result.removalQuantity} 件）</button>}
-                <small className="exit-hint">按平均售价预估清算商的报价比例。默认 7.5% 仅供试算，平台费用另扣。</small>
+                <div className="field-label">
+                  <span><label htmlFor="inventory-recovery-rate">预计回收率（按售价）</label>{fieldHelp("recovery", "预计回收率")}</span>
+                  <div className="percent-input"><input id="inventory-recovery-rate" aria-describedby="inventory-recovery-hint" type="number" min="0" max="15" step="0.1" value={numberInputValue(Number((input.recoveryRate * 100).toFixed(2)))} onChange={(event) => update("recoveryRate", Math.min(0.15, numeric(event.target.value) / 100))} /><b>%</b></div>
+                  <small className="exit-hint" id="inventory-recovery-hint">{recoveryHint(input)} 05 有余货时也用这个比例。</small>
+                </div>
                 <div className="liquidation-rate-scenarios" aria-label="清货回收率情景">
-                  <span>快速情景</span>
+                  <span>点击试算回收率</span>
                   {[0.05, 0.075, 0.10].map((rate) => <button className={Math.abs(input.recoveryRate - rate) < 0.0001 ? "active" : ""} type="button" key={rate} onClick={() => update("recoveryRate", rate)}>{number(rate * 100, rate === 0.075 ? 1 : 0)}%</button>)}
                 </div>
               </>}
-            </div>
+            </section>
 
           </section>
 
