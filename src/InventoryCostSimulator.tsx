@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Check,
   Clock3,
+  CircleDollarSign,
   Copy,
   Download,
   ExternalLink,
@@ -26,7 +27,10 @@ import {
   type InventoryResult,
 } from "./lib/inventory";
 import { numberInputValue } from "./lib/input";
-import ClearanceConclusion from "./ClearanceConclusion";
+import ClearanceConclusion, { ClearanceFeeFields } from "./ClearanceConclusion";
+import { calculateClearance, createClearanceInput, type ClearanceInput } from "./lib/clearance";
+import { dollars, outcome } from "./InventoryMoney";
+import NumberInput from "./NumberInput";
 import ToolSetupPanel, { RequiredBadge } from "./ToolSetupPanel";
 import "./InventoryCostSimulator.css";
 
@@ -127,23 +131,6 @@ function money(value: number): string {
   return Number.isFinite(value) ? value.toFixed(2) : "0.00";
 }
 
-function signedMoney(value: number): string {
-  if (!Number.isFinite(value)) return "—";
-  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
-  return `${sign}$${money(Math.abs(value))}`;
-}
-
-function outflowMoney(value: number): string {
-  if (!Number.isFinite(value)) return "—";
-  const cost = Math.max(0, value);
-  return cost > 0 ? `−$${money(cost)}` : "$0.00";
-}
-
-function amount(value: number | null, signed = false): string {
-  if (value === null) return "—";
-  return signed || value < 0 ? signedMoney(value) : `$${money(value)}`;
-}
-
 function feeTierLabel(input: InventoryInput, result: InventoryResult): string {
   if (input.dangerousGoods || input.specialHandling) return "大件 / 特殊处理";
   if (!result.packageClassification.valid) return "待补齐包装参数";
@@ -215,7 +202,6 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
   const mode = disposal ? "弃置" : "退回";
   const recovery = r.removalRecoveryPerUnit;
   const hold = r.projectedHoldingCost;
-  const dollars = (value: number) => value < 0 ? `−$${money(-value)}` : `$${money(value)}`;
   const term = (value: number) => value < 0 ? `（${dollars(value)}）` : dollars(value);
   const rate = `${Number((input.recoveryRate * 100).toFixed(2))}%`;
   const gross = qty ? r.liquidationGrossRecovery / qty : 0;
@@ -255,10 +241,10 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
   const removeSteps = holdingSteps(removed, r.holdingAfterRemoval, r.removalHoldingSavings);
   const clearSteps = input.dangerousGoods ? [missingLiquidation] : holdingSteps(qty, r.holdingAfterLiquidation, r.liquidationHoldingSavings);
   const cashR = r.removalCashImpact !== null && returnDue !== null
-    ? `${mode}　${amount(r.removalHoldingSavings)} + ${term(returnDue)} = ${dollars(r.removalCashImpact)}`
+    ? `${mode}　${dollars(r.removalHoldingSavings)} + ${term(returnDue)} = ${dollars(r.removalCashImpact)}`
     : `${mode}　${pending || missingRemoval || noReturn}`;
   const cashL = r.liquidationCashImpact !== null
-    ? `批清　${amount(r.liquidationHoldingSavings)} + ${term(r.liquidationNetRecovery)} = ${dollars(r.liquidationCashImpact)}`
+    ? `批清　${dollars(r.liquidationHoldingSavings)} + ${term(r.liquidationNetRecovery)} = ${dollars(r.liquidationCashImpact)}`
     : `批清　${input.dangerousGoods ? missingLiquidation : pending || missingLiquidation}`;
   const savedMeaning = "提前处理库存后，预计少付的月仓储费和老化附加费。这笔钱不会打入账户，也没有扣除移除费。";
   const savedFormula = "不处理时的持有费 − 处理后剩余库存的持有费";
@@ -272,6 +258,13 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
   const compare = note("方案对比");
 
   return {
+    horizon: base("推演月数（1–24）", "选择从本月开始，最多比较几个月的仓储费和老化费。不处理、移除和批清都按同一时段估算各自剩余库存的费用。只用 05 清货品结论时可留空。",
+      "每月预计销量 = 平均日销 × 30。最多计算所填月数，库存售罄后停止。", [
+        r.forecastMonths ? `本次最多推演 ${r.forecastMonths} 个月。日销为 0 时，按现有库存计满这段时间。`
+          : "例如填 3，就比较从本月起 3 个月的持有费。超过这段时间的费用不计入本次对比。",
+        pending || `不处理时共有 ${r.forecast.length} 个月计费，预计持有费 ${dollars(hold)}。`,
+        "05 使用单独的清货期限。例如清货期限填 30 天，就只计算这 30 天内的持有费，余货在期末转入批清。",
+      ], true),
     holding: base("未来持有费", "假设继续按当前日销销售，不移除也不批清，预计还要付给平台的仓储费用。" + forecastNote,
       "各月仓储费（含库容附加费）之和 + 各月老化费之和",
       pending ? [pending] : [`${stock} 件，日销 ${input.averageDailySales} 件，推演 ${r.forecastMonths} 个月，其中 ${r.forecast.length} 个月有库存。`,
@@ -310,13 +303,13 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
         [`${removalRateDetail(input, r)}，每件 ${dollars(r.removalFeePerUnit)}`] : [removalRateDetail(input, r)]),
     removalTotal: remove("预计总移除费用", "平台收取的移除费。页面用负号表示支出，计算净节省时只扣一次。",
       "实际移除数量 × 单件移除费", missingRemoval ? [missingRemoval] :
-        [removalRateDetail(input, r), `${removed} × ${dollars(r.removalFeePerUnit)} = ${dollars(r.removalTotalFee)}，显示为 ${outflowMoney(r.removalTotalFee)}`]),
+        [removalRateDetail(input, r), `${removed} × ${dollars(r.removalFeePerUnit)} = ${dollars(r.removalTotalFee)}，显示为 ${dollars(-r.removalTotalFee)}`]),
     afterRemoval: remove("剩余库存持有费", "移除后留在 FBA 的货物仍会产生的费用。" + forecastNote,
       "按剩余库存逐月累加仓储费与老化费", removeSteps.length > 1 ? [removeSteps[1]] : removeSteps, true),
     removalSaved: remove("预计节省的未来仓储费", savedMeaning, savedFormula, removeSteps, true),
     savings: remove("移除后净节省", "只算少付的仓储费抵扣移除费用后还剩多少。负数表示还要多花钱，未计入退回后转售收入。",
       "预计节省的未来仓储费 − 移除费用", r.removalNetSavings === null ? [pending || missingRemoval] :
-        [removeSteps[2], `${amount(r.removalHoldingSavings)} − ${dollars(r.removalTotalFee)} = ${dollars(r.removalNetSavings)}`]),
+        [removeSteps[2], `${dollars(r.removalHoldingSavings)} − ${dollars(r.removalTotalFee)} = ${dollars(r.removalNetSavings)}`]),
     perRemoval: remove("平均每件净节省", "把此次移除产生的净节省平摊至每件移除商品，不能直接用这个数去推算移除其他数量的节省额。",
       "移除后净节省 ÷ 实际移除数量", r.removalNetSavings === null ? [pending || missingRemoval] :
         [`${dollars(r.removalNetSavings)} ÷ ${removed} ≈ ${dollars(r.removalNetSavings / removed)} / 件`]),
@@ -325,7 +318,7 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
       recovery === null ? [noReturn] : [`${dollars(recovery)} / 件 × ${removed} 件 = ${dollars(removed * recovery)}`]),
     removalCash: remove(`${mode}后的预计现金变化`, cashMeaning,
       "移除后净节省 + 移除数量 × 每件净回款", r.removalCashImpact === null || recovery === null ? [cashR] :
-        [`${amount(r.removalNetSavings)} + ${removed} × ${term(recovery)} = ${dollars(r.removalCashImpact)}`]),
+        [`${dollars(r.removalNetSavings)} + ${removed} × ${term(recovery)} = ${dollars(r.removalCashImpact)}`]),
     qty: liquidate("实际清货数量", "清算商预计接收的商品件数。按整件计算，危险品不参与批清。",
       "填入的清货数量与当前库存取较小值", input.dangerousGoods ? [missingLiquidation] : [`清货申请 ${input.liquidationQuantity} 件，库存 ${stock} 件，按 ${qty} 件计算。`]),
     recovery: liquidate("平均售价与预计回收率", "ASP 指平均售价。回收率是按售价估计的毛回收比例，默认 7.5% 仅用于试算，以实际报价为准。",
@@ -357,7 +350,7 @@ function buildFieldGuide(input: InventoryInput, r: InventoryResult) {
     remaining: compare("剩余库存", "分别计算两种方案下留在 FBA 的件数。两种方案互斥，不能将两边数量一起减掉。",
       "当前库存 − 本方案处理数量", [`${mode}　${stock} − ${removed} = ${stock - removed} 件`, input.dangerousGoods ? missingLiquidation : `批清　${stock} − ${qty} = ${stock - qty} 件`]),
     costs: compare("预计持有费", forecastNote, "剩余库存各月仓储费及老化费合计", pending ? [pending] :
-      [`不处理　${dollars(hold)}`, `${mode}　${amount(r.holdingAfterRemoval)}`, `批清　${amount(r.holdingAfterLiquidation)}`], true),
+      [`不处理　${dollars(hold)}`, `${mode}　${dollars(r.holdingAfterRemoval)}`, `批清　${dollars(r.holdingAfterLiquidation)}`], true),
     saved: compare("预计节省的未来仓储费", savedMeaning, savedFormula,
       [`${mode}　${removeSteps.at(-1)}`, `批清　${clearSteps.at(-1)}`], true),
     exit: compare("退出净收支", "仅看这次处理货物的直接收入与支出，暂时不加仓储节省额。",
@@ -398,10 +391,10 @@ function HoldingBreakdown({ input, result }: { input: InventoryInput; result: In
         <thead><tr><th>月份</th><th>不处理</th><th>{input.removalMode === "dispose" ? "弃置" : "退回"}后</th><th>批清后</th></tr></thead>
         <tbody>
           {rows.map(row => <tr key={row.month}>
-            <th>{row.month}</th><td>{amount(row.baseline)}</td><td>{amount(row.removal)}</td><td>{amount(row.liquidation)}</td>
+            <th>{row.month}</th><td>{dollars(row.baseline)}</td><td>{dollars(row.removal)}</td><td>{dollars(row.liquidation)}</td>
           </tr>)}
         </tbody>
-        <tfoot><tr><th>合计</th><td>{amount(result.projectedHoldingCost)}</td><td>{amount(result.holdingAfterRemoval)}</td><td>{amount(result.holdingAfterLiquidation)}</td></tr></tfoot>
+        <tfoot><tr><th>合计</th><td>{dollars(result.projectedHoldingCost)}</td><td>{dollars(result.holdingAfterRemoval)}</td><td>{dollars(result.holdingAfterLiquidation)}</td></tr></tfoot>
       </table>
       <small>每月含仓储费和老化费。售罄后按 $0 计，未设置的方案显示“—”。合计使用未舍入金额，可能与逐项相加相差几美分。</small>
     </div>
@@ -583,9 +576,13 @@ async function exportInventoryCsv(input: InventoryInput, result: InventoryResult
 function InventoryCostSimulator() {
   const [input, setInput] = useState<InventoryInput>(() => createDefaultInput());
   const [clearanceVersion, setClearanceVersion] = useState(0);
+  const [config, setConfig] = useState(() => createClearanceInput());
   const [copied, setCopied] = useState(false);
   const [isDemo, setIsDemo] = useState(false);
   const result = useMemo(() => calculateInventoryCosts(input), [input]);
+  const plan = useMemo(() => calculateClearance(input, config, result), [input, config, result]);
+  const updateClearance = (changes: Partial<ClearanceInput>) => setConfig(current => ({ ...current, ...changes }));
+  const clearanceProps = { input, plan, config, update: updateClearance };
   const guide = useMemo(() => buildFieldGuide(input, result), [input, result]);
   const [activeField, setActiveField] = useState<FieldKey | null>(null);
   const explain = (key: FieldKey, label?: string) => (
@@ -625,7 +622,7 @@ function InventoryCostSimulator() {
     { label: "入仓日期与当前日期有效", met: result.inventoryAgeReady },
     { label: "包装长、宽、高均大于 0", met: input.packageLengthCm > 0 && input.packageWidthCm > 0 && input.packageHeightCm > 0 },
     { label: "含包装实际重量大于 0", met: input.actualWeightKg > 0 },
-    { label: "未来持有成本推演月数大于 0", met: input.forecastMonths > 0 },
+    { label: "已填推演月数（持有费与方案对比用）", met: input.forecastMonths > 0 },
     ...(result.removalQuantity > 0 ? [{ label: "已确定移除费", met: result.removalFeeReady }] : []),
     ...(result.liquidationQuantity > 0 ? [
       { label: "清货 ASP 大于 0", met: input.averageSellingPrice > 0 },
@@ -650,12 +647,14 @@ function InventoryCostSimulator() {
 
   const loadDemo = () => {
     setInput(createDemoInput());
+    setConfig(createClearanceInput(true));
     setClearanceVersion(version => version + 1);
     setIsDemo(true);
   };
 
   const reset = () => {
     setInput(createDefaultInput());
+    setConfig(createClearanceInput());
     setClearanceVersion(version => version + 1);
     setIsDemo(false);
   };
@@ -681,7 +680,7 @@ function InventoryCostSimulator() {
         onLoadDemo={loadDemo}
         onReset={reset}
         title="库存成本推演输入准备"
-        description="基础库存、库龄、包装和推演周期齐全后，才能形成完整持有成本判断。"
+        description="推演月数用于比较未来持有费。只做 05 清货品结论时可留空，改用该板块的清货期限。"
         demoMessage="当前库存、成本和退出方案均为演示数字，仅用于查看仓储、移除和清货的计算流程，不可直接用于库存处置决策。"
       />
 
@@ -707,9 +706,6 @@ function InventoryCostSimulator() {
               <div className="inventory-form-grid">
                 <label className="field-label"><span>当前库存（件）<RequiredBadge /></span><input type="number" min="0" step="1" value={numberInputValue(input.currentInventory)} onChange={(event) => update("currentInventory", integer(event.target.value))} /></label>
                 <label className="field-label"><span>平均日销（可填 0）<RequiredBadge /></span><input type="number" min="0" step="0.01" value={input.averageDailySales ?? ""} onChange={(event) => update("averageDailySales", event.target.value === "" ? null : numeric(event.target.value))} /></label>
-                <label className="field-label"><span>ASP / 平均售价（$/件）<RequiredBadge label="清货时必填" /></span><input type="number" min="0" step="0.01" value={numberInputValue(input.averageSellingPrice)} onChange={(event) => update("averageSellingPrice", numeric(event.target.value))} /></label>
-                <label className="field-label"><span>采购成本（$/件）<RequiredBadge label="批清损益用" /></span><input type="number" min="0" step="0.01" value={numberInputValue(input.unitCost)} onChange={(event) => update("unitCost", numeric(event.target.value))} /></label>
-                <label className="field-label"><span>头程成本（$/件，可填 0）<RequiredBadge label="批清损益用" /></span><input type="number" min="0" step="0.01" value={input.firstMileCostPerUnit ?? ""} onChange={(event) => update("firstMileCostPerUnit", event.target.value === "" ? null : numeric(event.target.value))} /></label>
                 <label className="field-label"><span>入仓日期<RequiredBadge /></span><input type="date" value={input.inboundDate} onChange={(event) => update("inboundDate", event.target.value)} /></label>
                 <label className="field-label"><span>当前日期<RequiredBadge /></span><input type="date" value={input.currentDate} onChange={(event) => {
                   const currentDate = event.target.value;
@@ -717,6 +713,26 @@ function InventoryCostSimulator() {
                 }} /></label>
               </div>
             </div>
+
+            <section className="inventory-form-section inventory-pricing" aria-labelledby="inventory-pricing-title">
+              <div className="section-label" id="inventory-pricing-title"><CircleDollarSign size={15} /> 售价与费用</div>
+              <div className="inventory-form-grid">
+                <label className="field-label full"><span>ASP / 平均售价（$/件）<RequiredBadge label="清货时必填" /></span>
+                  <NumberInput id="inventory-asp" min={0.01} step={0.01} placeholder="填写打折前的平均售价"
+                    value={input.averageSellingPrice} onRawChange={raw => update("averageSellingPrice", numeric(raw))} />
+                </label>
+                <label className="field-label"><span>采购成本（$/件）</span>
+                  <NumberInput min={0} step={0.01} value={input.unitCost} onRawChange={raw => update("unitCost", numeric(raw))} />
+                </label>
+                <label className="field-label"><span>头程成本（$/件，可填 0）</span>
+                  <NumberInput showZero min={0} step={0.01} value={input.firstMileCostPerUnit}
+                    onRawChange={raw => update("firstMileCostPerUnit", raw === "" ? null : numeric(raw))} />
+                </label>
+              </div>
+              <small className="exit-hint">批清毛回收按 ASP × 回收率计算，05 折后售价按 ASP × 折扣计算。采购和头程用于两种方案的损益。</small>
+              <div className="inventory-sales-fees">以下费用仅用于 05 清货品结论</div>
+              <ClearanceFeeFields {...clearanceProps} />
+            </section>
 
             <div className="inventory-form-section">
               <div className="section-label"><Scale size={15} /> 单品包装与 Amazon 计费</div>
@@ -777,8 +793,15 @@ function InventoryCostSimulator() {
             <div className="inventory-form-section">
               <div className="section-label"><PackageMinus size={15} /> 库存处理方案</div>
               <div className="inventory-form-grid">
-                <label className="field-label"><span>推演月数（1–24）<RequiredBadge /></span><input type="number" min="1" max="24" step="1" value={numberInputValue(input.forecastMonths)} onChange={(event) => update("forecastMonths", integer(event.target.value))} /></label>
+                <label className="field-label"><span>推演月数（1–24）<RequiredBadge label="持有费必填" /></span>
+                  <input type="number" min="1" max="24" step="1" placeholder="例如 3" aria-describedby="inventory-horizon-hint"
+                    value={numberInputValue(input.forecastMonths)} onChange={(event) => update("forecastMonths", integer(event.target.value))} />
+                </label>
                 <label className="field-label"><span>移除数量（件）</span><input type="number" min="0" step="1" value={numberInputValue(input.removalQuantity)} onChange={(event) => update("removalQuantity", integer(event.target.value))} /></label>
+              </div>
+              <div className="inventory-horizon">
+                <p id="inventory-horizon-hint">填 3 表示从本月起，最多比较 3 个月的仓储费和老化费。售罄后停止，期末余货不自动批清。</p>
+                <div><span>05 另按清货天数计算。</span>{explain("horizon", "推演月数怎么算")}</div>
               </div>
               {input.forecastMonths > 24 && <small className="exit-hint">本次按上限 24 个月推演。</small>}
               <div className="tier-segment exit-mode" role="group" aria-label="库存移除方式">
@@ -822,7 +845,7 @@ function InventoryCostSimulator() {
             <div className={`inventory-result-hero decision-${result.decision}`}>
               <div>
                 <span className="result-kicker">{explain("holding", "不处理时的未来持有费")}</span>
-                <div className="inventory-cost-total">{result.projectedHoldingCostReady ? <><sup>$</sup>{money(result.projectedHoldingCost)}</> : "待计算"}</div>
+                <div className="inventory-cost-total">{result.projectedHoldingCostReady ? dollars(result.projectedHoldingCost) : "待计算"}</div>
                 <p>{baseline === null ? result.forecastPending : remaining > 0 ? `按 ${result.forecastMonths} 个月计算，期末预计剩余 ${Math.ceil(remaining)} 件，未含后续费用` : `按当前日销，预计第 ${result.forecast.length} 个月售罄，之后停止计费`}</p>
                 <div className="fee-meta">
                   <span>库龄 {result.inventoryAgeReady ? `${result.inventoryAgeDays} 天` : "待填写"}</span>
@@ -844,9 +867,9 @@ function InventoryCostSimulator() {
 
             <div className="inventory-summary-grid">
               <div><span>{explain("volume")}</span><strong>{packageProfile.dimensionsValid ? <>{number(result.totalVolume)}<small> ft³</small></> : "—"}</strong></div>
-              <div><span>{explain("monthly")}</span><strong>{packageProfile.valid ? amount(result.monthlyStorageFee) : "—"}</strong></div>
-              <div><span>{explain("aging")}</span><strong className={result.agedCalculationReady && result.agedInventoryFee > 0 ? "warning-text" : "success-text"}>{result.agedCalculationReady ? `$${money(result.agedInventoryFee)}` : "—"}</strong></div>
-              <div><span>{explain("value")}</span><strong>{input.unitCost && input.currentInventory ? amount(result.remainingInventoryValue) : "—"}</strong></div>
+              <div><span>{explain("monthly")}</span><strong>{packageProfile.valid ? dollars(result.monthlyStorageFee) : "—"}</strong></div>
+              <div><span>{explain("aging")}</span><strong>{result.agedCalculationReady ? dollars(result.agedInventoryFee) : "—"}</strong></div>
+              <div><span>{explain("value")}</span><strong>{input.unitCost && input.currentInventory ? dollars(result.remainingInventoryValue) : "—"}</strong></div>
             </div>
 
             <article className="inventory-section">
@@ -862,9 +885,9 @@ function InventoryCostSimulator() {
               </div>
               <div className="inventory-invoice">
                 <div><span>库存总体积</span><b>{packageProfile.dimensionsValid ? `${input.currentInventory} × ${number(packageProfile.unitVolumeCuFt, 4)} = ${number(result.totalVolume)} cu ft` : "待补齐包装尺寸"}</b></div>
-                <div><span>基础月仓储费</span><b>${money(result.monthlyBaseStorageFee)}</b></div>
-                <div><span>库容利用率附加费</span><b>${money(result.monthlyUtilizationSurcharge)}</b></div>
-                <div className="total"><span>{explain("monthly", "预计当月仓储费")}</span><b>${money(result.monthlyStorageFee)}</b></div>
+                <div><span>基础月仓储费</span><b>{dollars(result.monthlyBaseStorageFee)}</b></div>
+                <div><span>库容利用率附加费</span><b>{dollars(result.monthlyUtilizationSurcharge)}</b></div>
+                <div className="total"><span>{explain("monthly", "预计当月仓储费")}</span><b>{dollars(result.monthlyStorageFee)}</b></div>
               </div>
             </article>
 
@@ -879,10 +902,10 @@ function InventoryCostSimulator() {
                 <div><Warehouse size={20} /><span><small>老化库存数量</small><strong>{result.agedCalculationReady ? `${result.agedInventoryQuantity} 件` : "—"}</strong></span></div>
               </div>
               <div className="aged-comparison">
-                <div><small>体积口径</small><strong>{result.agedCalculationReady ? `$${money(result.agedVolumeFee)}` : "—"}</strong><span>{result.agedCalculationReady ? packageProfile.dimensionsValid ? `${result.agedInventoryQuantity} × ${number(packageProfile.unitVolumeCuFt, 4)} × $${money(result.agedRates.volumeRate)}` : "待补齐包装尺寸" : "待填写入仓日期"}</span></div>
+                <div><small>体积口径</small><strong>{result.agedCalculationReady ? dollars(result.agedVolumeFee) : "—"}</strong><span>{result.agedCalculationReady ? packageProfile.dimensionsValid ? `${result.agedInventoryQuantity} × ${number(packageProfile.unitVolumeCuFt, 4)} × $${money(result.agedRates.volumeRate)}` : "待补齐包装尺寸" : "待填写入仓日期"}</span></div>
                 <b>取较高值</b>
-                <div><small>最低每件口径</small><strong>{result.agedCalculationReady ? `$${money(result.agedMinimumFee)}` : "—"}</strong><span>{result.agedCalculationReady ? `${result.agedInventoryQuantity} × $${money(result.agedRates.minimumPerUnit)}` : "待填写入仓日期"}</span></div>
-                <div className="aged-selected"><small>预计老化库存费</small><strong>{result.agedCalculationReady ? `$${money(result.agedInventoryFee)}` : "—"}</strong></div>
+                <div><small>最低每件口径</small><strong>{result.agedCalculationReady ? dollars(result.agedMinimumFee) : "—"}</strong><span>{result.agedCalculationReady ? `${result.agedInventoryQuantity} × $${money(result.agedRates.minimumPerUnit)}` : "待填写入仓日期"}</span></div>
+                <div className="aged-selected"><small>预计老化库存费</small><strong>{result.agedCalculationReady ? dollars(result.agedInventoryFee) : "—"}</strong></div>
               </div>
               {!result.agedCalculationReady && <p className="inventory-rule-note"><Info size={14} /> 请填写入仓日期；缺少日期时不把库存默认当作 0 天，也不推演老化库存费。</p>}
               {result.inventoryAgeReady && input.agedSurchargeEarlyTierExempt && result.inventoryAgeDays >= 181 && result.inventoryAgeDays <= 270 && <p className="inventory-rule-note"><Info size={14} /> 当前属于 181–270 天豁免档，服饰、鞋、箱包、珠宝和手表不收该档老化库存附加费。</p>}
@@ -897,25 +920,25 @@ function InventoryCostSimulator() {
             <div className="exit-plan-grid">
               <article className="exit-plan removal-plan">
                 <div className="exit-plan-title"><PackageMinus size={20} /><div><h2>库存移除方案 · {removalLabel}</h2><p>按移除后的剩余件数重新推演持有费</p></div></div>
-                <div className={`exit-plan-amount ${result.removalNetSavings === null ? "pending" : result.removalNetSavings < 0 ? "extra-cost" : ""}`}>
+                <div className="exit-plan-amount">
                   <span>{explain("savings", (result.removalNetSavings ?? 0) < 0 ? "移除后额外支出" : "移除后净节省")}</span>
-                  <strong>{amount(result.removalNetSavings, true)}</strong>
+                  <strong>{outcome(result.removalNetSavings)}</strong>
                   <small>{!result.removalQuantity ? "请填写移除数量" : !result.removalFeeReady ? removalRateDetail(input, result)
-                    : result.forecastPending || `节省持有费 ${amount(result.removalHoldingSavings)} − 移除费 ${amount(result.removalTotalFee)}`}</small>
+                    : result.forecastPending || `节省持有费 ${dollars(result.removalHoldingSavings)} − 移除费 ${dollars(result.removalTotalFee)}`}</small>
                 </div>
                 <dl>
                   <div><dt>{explain("removalQty", "移除 / 剩余")}</dt><dd>{result.removalQuantity} 件 / {input.currentInventory - result.removalQuantity} 件</dd></div>
                   <div><dt>{explain("weight", "计费档位")}</dt><dd>{feeTier} {packageProfile.valid && `· ${packageProfile.shippingWeightLb} lb`}</dd></div>
-                  <div><dt>{explain("fee")}</dt><dd>{result.removalFeeReady ? amount(result.removalFeePerUnit) : "—"}<small className="exit-rate-detail">{removalRateDetail(input, result)}</small></dd></div>
-                  <div className="net"><dt>{explain("removalTotal")}</dt><dd>{removalConfigured ? outflowMoney(result.removalTotalFee) : "—"}</dd></div>
-                  <div><dt>{explain("holding", "原库存持有费")}</dt><dd>{amount(baseline)}</dd></div>
-                  <div><dt>{explain("afterRemoval")}</dt><dd>{amount(result.holdingAfterRemoval)}</dd></div>
-                  <div className="math-inline"><dt>{explain("removalSaved", "预计节省的未来仓储费")}</dt><dd>{amount(result.removalHoldingSavings)}</dd>
-                    <small>{result.removalHoldingSavings === null ? "不处理时的持有费 − 剩余库存持有费" : `${amount(baseline)} − ${amount(result.holdingAfterRemoval)} ≈ ${amount(result.removalHoldingSavings)}，仅为预计少付的费用`}</small>
+                  <div><dt>{explain("fee")}</dt><dd>{result.removalFeeReady ? dollars(result.removalFeePerUnit) : "—"}<small className="exit-rate-detail">{removalRateDetail(input, result)}</small></dd></div>
+                  <div className="net"><dt>{explain("removalTotal")}</dt><dd>{removalConfigured ? outcome(-result.removalTotalFee) : "—"}</dd></div>
+                  <div><dt>{explain("holding", "原库存持有费")}</dt><dd>{dollars(baseline)}</dd></div>
+                  <div><dt>{explain("afterRemoval")}</dt><dd>{dollars(result.holdingAfterRemoval)}</dd></div>
+                  <div className="math-inline"><dt>{explain("removalSaved", "预计节省的未来仓储费")}</dt><dd>{outcome(result.removalHoldingSavings)}</dd>
+                    <small>{result.removalHoldingSavings === null ? "不处理时的持有费 − 剩余库存持有费" : `${dollars(baseline)} − ${dollars(result.holdingAfterRemoval)} ≈ ${dollars(result.removalHoldingSavings)}，仅为预计少付的费用`}</small>
                   </div>
-                  <div><dt>{explain("perRemoval")}</dt><dd>{result.removalNetSavings === null ? "—" : signedMoney(result.removalNetSavings / result.removalQuantity)}</dd></div>
-                  <div><dt>{explain("resale")}</dt><dd>{result.removalRecoveryPerUnit === null ? "未填写" : signedMoney(result.removalRecoveryPerUnit)}</dd></div>
-                  <div className="net math-inline"><dt>{explain("removalCash", "预计现金变化")}</dt><dd>{amount(result.removalCashImpact, true)}</dd>
+                  <div><dt>{explain("perRemoval")}</dt><dd>{result.removalNetSavings === null ? "—" : outcome(result.removalNetSavings / result.removalQuantity)}</dd></div>
+                  <div><dt>{explain("resale")}</dt><dd>{result.removalRecoveryPerUnit === null ? "未填写" : outcome(result.removalRecoveryPerUnit)}</dd></div>
+                  <div className="net math-inline"><dt>{explain("removalCash", "预计现金变化")}</dt><dd>{outcome(result.removalCashImpact)}</dd>
                     <small>移除后净节省 + 回款合计</small>
                   </div>
                 </dl>
@@ -924,32 +947,32 @@ function InventoryCostSimulator() {
               </article>
 
 
-              <article className={`exit-plan liquidation-plan ${result.liquidationRecoveryReady ? "is-ready" : "is-pending"}`}>
+              <article className="exit-plan liquidation-plan">
                 <div className="exit-plan-title"><TrendingDown size={20} /><div><h2>批量清货方案</h2><p>毛回收扣除佣金和处理费，采购与头程另算损益</p></div></div>
-                <div className={`exit-plan-amount ${result.liquidationRecoveryReady && result.liquidationNetRecovery >= 0 ? "pnl-positive" : "pnl-negative"}`}>
+                <div className="exit-plan-amount">
                   <span>{explain("net")}</span>
-                  <strong>{result.liquidationRecoveryReady ? signedMoney(result.liquidationNetRecovery) : "—"}</strong>
-                  <small>{result.liquidationRecoveryReady ? `${signedMoney(result.liquidationNetRecoveryPerUnit)} / 件 × ${result.liquidationQuantity} 件 · 已扣佣金和处理费` : liquidationStatusText}</small>
-                  {result.liquidationRecoveryReady && <small>毛回收 {amount(result.liquidationGrossRecovery)} − 佣金 {amount(result.liquidationReferralFee)} − 处理费 {amount(result.liquidationProcessingFee)}</small>}
+                  <strong>{result.liquidationRecoveryReady ? outcome(result.liquidationNetRecovery) : "—"}</strong>
+                  <small>{result.liquidationRecoveryReady ? <>{outcome(result.liquidationNetRecoveryPerUnit)} / 件 × {result.liquidationQuantity} 件 · 已扣佣金和处理费</> : liquidationStatusText}</small>
+                  {result.liquidationRecoveryReady && <small>毛回收 {dollars(result.liquidationGrossRecovery)} − 佣金 {dollars(result.liquidationReferralFee)} − 处理费 {dollars(result.liquidationProcessingFee)}</small>}
                 </div>
 
                 <dl>
                   <div><dt>{explain("qty", "清货数量")}</dt><dd>{result.liquidationQuantity || "—"} 件</dd></div>
                   <div><dt>{explain("recovery", "平均售价 × 回收率")}</dt><dd>{input.averageSellingPrice > 0 ? `$${money(input.averageSellingPrice)} × ${Number((input.recoveryRate * 100).toFixed(2))}%` : "—"}</dd></div>
-                  <div><dt>{explain("gross")}</dt><dd>{result.liquidationRecoveryReady ? signedMoney(result.liquidationGrossRecovery) : "—"}</dd></div>
-                  <div><dt>{explain("referral")}</dt><dd>{result.liquidationRecoveryReady ? `−$${money(result.liquidationReferralFee)}` : "—"}</dd></div>
-                  <div><dt>{explain("processing")}</dt><dd>{result.liquidationRecoveryReady ? `−$${money(result.liquidationProcessingFee)}` : "—"} <small>{result.liquidationRecoveryReady ? `(${packageProfile.shippingWeightLb} lb · $${money(result.liquidationProcessingFeePerUnit)}/件)` : ""}</small></dd></div>
-                  <div><dt>{explain("platform")}</dt><dd>{result.liquidationRecoveryReady ? `−$${money(result.liquidationAmazonFees)}` : "—"}</dd></div>
-                  <div className="math-inline"><dt>{explain("clearSaved", "预计节省的未来仓储费")}</dt><dd>{amount(result.liquidationHoldingSavings)}</dd>
-                    <small>{result.liquidationHoldingSavings === null ? "不处理时的持有费 − 剩余库存持有费" : `${amount(baseline)} − ${amount(result.holdingAfterLiquidation)} ≈ ${amount(result.liquidationHoldingSavings)}，仅为预计少付的费用`}</small>
+                  <div><dt>{explain("gross")}</dt><dd>{result.liquidationRecoveryReady ? outcome(result.liquidationGrossRecovery) : "—"}</dd></div>
+                  <div><dt>{explain("referral")}</dt><dd>{result.liquidationRecoveryReady ? outcome(-result.liquidationReferralFee) : "—"}</dd></div>
+                  <div><dt>{explain("processing")}</dt><dd>{result.liquidationRecoveryReady ? outcome(-result.liquidationProcessingFee) : "—"} <small>{result.liquidationRecoveryReady ? `(${packageProfile.shippingWeightLb} lb · $${money(result.liquidationProcessingFeePerUnit)}/件)` : ""}</small></dd></div>
+                  <div><dt>{explain("platform")}</dt><dd>{result.liquidationRecoveryReady ? outcome(-result.liquidationAmazonFees) : "—"}</dd></div>
+                  <div className="math-inline"><dt>{explain("clearSaved", "预计节省的未来仓储费")}</dt><dd>{outcome(result.liquidationHoldingSavings)}</dd>
+                    <small>{result.liquidationHoldingSavings === null ? "不处理时的持有费 − 剩余库存持有费" : `${dollars(baseline)} − ${dollars(result.holdingAfterLiquidation)} ≈ ${dollars(result.liquidationHoldingSavings)}，仅为预计少付的费用`}</small>
                   </div>
-                  <div className="net math-inline"><dt>{explain("clearCash", "预计现金变化")}</dt><dd>{amount(result.liquidationCashImpact, true)}</dd>
+                  <div className="net math-inline"><dt>{explain("clearCash", "预计现金变化")}</dt><dd>{outcome(result.liquidationCashImpact)}</dd>
                     <small>预计节省的仓储费 + 批清净回款</small>
                   </div>
 
-                  <div><dt>{explain("product")}</dt><dd>{result.liquidationConfigured ? `−$${money(result.liquidationProductCost)}` : "—"}</dd></div>
-                  <div><dt>{explain("freight")}</dt><dd>{result.liquidationConfigured ? `−$${money(result.liquidationFirstMileCost)}` : "—"}</dd></div>
-                  <div className="net math-inline"><dt>{explain("pnl")}</dt><dd>{result.liquidationConfigured ? signedMoney(result.liquidationPnl) : "—"}<small className="exit-rate-detail">{result.liquidationConfigured && `${signedMoney(result.liquidationPnlPerUnit)} / 件`}</small></dd>
+                  <div><dt>{explain("product")}</dt><dd>{result.liquidationConfigured ? outcome(-result.liquidationProductCost) : "—"}</dd></div>
+                  <div><dt>{explain("freight")}</dt><dd>{result.liquidationConfigured ? outcome(-result.liquidationFirstMileCost) : "—"}</dd></div>
+                  <div className="net math-inline"><dt>{explain("pnl")}</dt><dd>{result.liquidationConfigured ? outcome(result.liquidationPnl) : "—"}<small className="exit-rate-detail">{result.liquidationConfigured && <>{outcome(result.liquidationPnlPerUnit)} / 件</>}</small></dd>
                     <small>批清净回款 − 采购成本 − 头程成本，不计仓储节省</small>
                   </div>
                 </dl>
@@ -969,16 +992,16 @@ function InventoryCostSimulator() {
                   <thead><tr><th>项目</th><th>不处理</th><th>{removalLabel} {result.removalQuantity} 件</th><th>{input.dangerousGoods ? "不可批清" : `批清 ${result.liquidationQuantity} 件`}</th></tr></thead>
                   <tbody>
                     <tr><th>{explain("remaining")}</th><td>{input.currentInventory} 件</td><td>{result.removalQuantity ? `${input.currentInventory - result.removalQuantity} 件` : "—"}</td><td>{result.liquidationQuantity ? `${input.currentInventory - result.liquidationQuantity} 件` : "—"}</td></tr>
-                    <tr><th>{explain("costs")}</th><td>{amount(baseline)}</td><td>{amount(result.holdingAfterRemoval)}</td><td>{amount(result.holdingAfterLiquidation)}</td></tr>
-                    <tr><th>{explain("saved", "预计节省仓储费")}</th><td>基准</td><td>{amount(result.removalHoldingSavings)}</td><td>{amount(result.liquidationHoldingSavings)}</td></tr>
-                    <tr><th>{explain("exit")}</th><td>—</td><td>{!removalConfigured ? "—" : result.removalRecoveryPerUnit === null ? "待填净回款" : signedMoney(result.removalRecoveryPerUnit * result.removalQuantity - result.removalTotalFee)}</td><td>{result.liquidationRecoveryReady ? signedMoney(result.liquidationNetRecovery) : "—"}</td></tr>
-                    <tr><th>{explain("cash")}</th><td>基准</td><td>{amount(result.removalCashImpact, true)}</td><td>{amount(result.liquidationCashImpact, true)}</td></tr>
+                    <tr><th>{explain("costs")}</th><td>{dollars(baseline)}</td><td>{dollars(result.holdingAfterRemoval)}</td><td>{dollars(result.holdingAfterLiquidation)}</td></tr>
+                    <tr><th>{explain("saved", "预计节省仓储费")}</th><td>基准</td><td>{outcome(result.removalHoldingSavings)}</td><td>{outcome(result.liquidationHoldingSavings)}</td></tr>
+                    <tr><th>{explain("exit")}</th><td>—</td><td>{!removalConfigured ? "—" : result.removalRecoveryPerUnit === null ? "待填净回款" : outcome(result.removalRecoveryPerUnit * result.removalQuantity - result.removalTotalFee)}</td><td>{result.liquidationRecoveryReady ? outcome(result.liquidationNetRecovery) : "—"}</td></tr>
+                    <tr><th>{explain("cash")}</th><td>基准</td><td>{outcome(result.removalCashImpact)}</td><td>{outcome(result.liquidationCashImpact)}</td></tr>
                   </tbody>
                 </table>
               </div>
               {!disposal && result.removalBreakEvenRecoveryPerUnit !== null && <p className="exit-break-even">
-                <span>{explain("threshold", "同量持平价")}　退回后净回款达到 <strong>{signedMoney(result.removalBreakEvenRecoveryPerUnit).replace(/^\+/, "")} / 件</strong> 即与批清持平</span>
-                <small>平台移除费 {amount(result.removalFeePerUnit)} 加上批清单件净回款 {signedMoney(result.liquidationNetRecoveryPerUnit)}。高于此金额，退回更划算。</small>
+                <span>{explain("threshold", "同量持平价")}　退回后净回款达到 <strong>{outcome(result.removalBreakEvenRecoveryPerUnit)} / 件</strong> 即与批清持平</span>
+                <small>平台移除费 {dollars(result.removalFeePerUnit)} 加上批清单件净回款 {outcome(result.liquidationNetRecoveryPerUnit)}。高于此金额，退回更划算。</small>
               </p>}
               <p className="inventory-rule-note neutral"><Info size={14} /> 预计现金变化 = 预计节省的未来仓储费 + 退出净收支。正数表示现金改善，未扣除放弃的销售回款。两个方案各自独立，不能相加。采购与头程只用于计算批清损益。</p>
             </article>
@@ -987,7 +1010,7 @@ function InventoryCostSimulator() {
             <article className="inventory-section forecast-section">
               <div className="inventory-section-heading">
                 <div><span>04</span><div><h2>{explain("forecast", "不处理时的月度持有费")}</h2><p>每月按 30 天销量和月均库存估算，首月按所选季节，后续按日历跨季</p></div></div>
-                <strong>{result.projectedHoldingCostReady ? `合计 $${money(result.projectedHoldingCost)}` : "合计待计算"}</strong>
+                <strong>{result.projectedHoldingCostReady ? `合计 ${dollars(result.projectedHoldingCost)}` : "合计待计算"}</strong>
               </div>
               <div className="forecast-table-wrap">
                 <table className="forecast-table">
@@ -998,9 +1021,9 @@ function InventoryCostSimulator() {
                       <td>{number(row.openingInventory)} 件</td>
                       <td>{number(row.closingInventory)} 件</td>
                       <td>{row.ageKnown ? `${row.ageDays} 天` : "—"}</td>
-                      <td>${money(row.storageFee)}</td>
-                      <td>{row.ageKnown ? `$${money(row.agedFee)}` : "—"}</td>
-                      <td><b>{row.ageKnown ? `$${money(row.totalFee)}` : "—"}</b></td>
+                      <td>{dollars(row.storageFee)}</td>
+                      <td>{row.ageKnown ? dollars(row.agedFee) : "—"}</td>
+                      <td><b>{row.ageKnown ? dollars(row.totalFee) : "—"}</b></td>
                       <td>{row.ageKnown ? <div className="forecast-bar"><i style={{ width: `${Math.max(2, (row.totalFee / maxForecastFee) * 100)}%` }} /></div> : "—"}</td>
                     </tr>)}
                   </tbody>
@@ -1013,14 +1036,14 @@ function InventoryCostSimulator() {
               <Sparkles size={24} />
               <div><span>库存处理决策参考</span><h2>{result.decisionTitle}</h2><p>{result.decisionReason}</p></div>
               <div className="decision-comparison">
-                <div><small>{explain("holding","原库存持有费")}</small><b>{amount(baseline)}</b></div>
-                <div><small>{explain("savings","移除净节省")}</small><b>{amount(result.removalNetSavings, true)}</b></div>
-                <div><small>{explain("net","批清净回款")}</small><b>{result.liquidationRecoveryReady ? signedMoney(result.liquidationNetRecovery) : "—"}</b></div>
+                <div><small>{explain("holding","原库存持有费")}</small><b>{dollars(baseline)}</b></div>
+                <div><small>{explain("savings","移除净节省")}</small><b>{outcome(result.removalNetSavings)}</b></div>
+                <div><small>{explain("net","批清净回款")}</small><b>{result.liquidationRecoveryReady ? outcome(result.liquidationNetRecovery) : "—"}</b></div>
 
               </div>
             </article>
 
-            <ClearanceConclusion key={clearanceVersion} input={input} base={result} isDemo={isDemo} copy={writeClipboard} />
+            <ClearanceConclusion key={clearanceVersion} {...clearanceProps} base={result} copy={writeClipboard} />
 
             <div className="warning-list inventory-warnings">
               {result.warnings.map((warning) => <p key={warning}><AlertTriangle size={14} />{warning}</p>)}
