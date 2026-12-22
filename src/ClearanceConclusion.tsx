@@ -3,9 +3,10 @@ import { Check, Copy, Plus, X } from "lucide-react";
 import NumberInput from "./NumberInput";
 import { RequiredBadge } from "./ToolSetupPanel";
 import {
-  buildClearanceCsv, calculateClearance, createClearanceInput, discountedPrice,
+  buildClearanceCsv, calculateClearance, createClearanceInput,
   type ClearanceCell, type ClearanceDetail,
 } from "./lib/clearance";
+import { FULFILLMENT_FEE_PERIOD_INFO } from "./lib/fbaFulfillment";
 import { roundCurrency, type InventoryInput, type InventoryResult } from "./lib/inventory";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", currencySign: "accounting" });
@@ -59,8 +60,12 @@ function ScenarioFields({ discount = false, values, onChange }: {
   );
 }
 
-function ClearanceBreakdown({ cell, fee, base }: {
-  cell: ClearanceCell; fee: number | null; base: InventoryResult;
+function billableDays(days: number) {
+  return `${Number(days.toFixed(2)) || "< 0.01"} 天`;
+}
+
+function ClearanceBreakdown({ cell, base }: {
+  cell: ClearanceCell; base: InventoryResult;
 }) {
   const r = cell.result;
   if (!r) return <p className="clearance-notice" role="status">{cell.reason}</p>;
@@ -69,15 +74,19 @@ function ClearanceBreakdown({ cell, fee, base }: {
       <h3>{combination(r)}<span>{r.remaining ? `期末转批清 ${r.remaining} 件` : "按期售罄"}</span></h3>
       <dl>
         <div><dt>折后售价</dt><dd>{dollars(r.price)}</dd></div>
+        <div><dt>FBA 配送费 / 件</dt><dd>{dollars(r.fulfillmentFee)}</dd></div>
+        <div><dt>单件售出净利</dt><dd>{dollars(r.unitProfit)}</dd></div>
+        <div><dt>本档单位保本折后价</dt><dd>{dollars(r.breakEvenPrice)}</dd></div>
         <div><dt>售出件数</dt><dd>{r.sold} 件</dd></div>
         <div><dt>剩余库存</dt><dd>{r.remaining} 件</dd></div>
-        <div><dt>实际清完天数{r.remaining > 0 && "（含批清）"}</dt><dd>{Number(r.days.toFixed(2)) || "< 0.01"} 天</dd></div>
-        <div><dt>售出部分净利</dt><dd>{dollars(r.salesProfit)}</dd></div>
+        <div><dt>实际清完天数{r.remaining > 0 && "（含批清）"}</dt><dd>{billableDays(r.days)}</dd></div>
         <div><dt>批清净回款</dt><dd>{dollars(r.liquidationNetRecovery)}</dd></div>
-        <div><dt>批清损益</dt><dd>{dollars(r.liquidationPnl)}</dd></div>
+        <div><dt>仓储费（含库容附加费）</dt><dd>{dollars(r.storageFee)}</dd></div>
+        <div><dt>老化费</dt><dd>{dollars(r.agedFee)}</dd></div>
         <div><dt>清货期持有费</dt><dd>{dollars(r.holdingCost)}</dd></div>
-        <div><dt>FBA 配送费 / 件</dt><dd>{dollars(fee)}</dd></div>
         <div><dt>站外发帖</dt><dd>{dollars(r.offSiteFee)}</dd></div>
+        <div><dt>售出部分净利</dt><dd>{dollars(r.salesProfit)}</dd></div>
+        <div><dt>批清损益</dt><dd>{dollars(r.liquidationPnl)}</dd></div>
         <div><dt>净损益</dt><dd className={tone(r.netPnl)}>{dollars(r.netPnl)}</dd></div>
         <div><dt>亏损额</dt><dd>{dollars(r.loss)}</dd></div>
       </dl>
@@ -85,6 +94,25 @@ function ClearanceBreakdown({ cell, fee, base }: {
         {r.remaining > 0 && `批清 ${r.remaining} 件，每件净回款 ${dollars(base.liquidationNetRecoveryPerUnit)}，再扣采购和头程得到批清损益。`}
         净损益 = {dollars(r.salesProfit)} + {dollars(r.liquidationPnl)} − {dollars(r.holdingCost)} − {dollars(r.offSiteFee)} = {dollars(r.netPnl)}。
       </p>
+      <details className="clearance-periods">
+        <summary>查看持有费分段 · 仓储 {dollars(r.storageFee)} + 老化 {dollars(r.agedFee)} = {dollars(r.holdingCost)}</summary>
+        <div className="clearance-table-wrap">
+          <table aria-label="清货期持有费分段">
+            <thead><tr><th>计费日期</th><th>天数</th><th>仓储档（$/ft³·月）</th><th>库龄档</th><th>仓储费</th><th>老化费</th></tr></thead>
+            <tbody>{r.holdingPeriods.map(period => (
+              <tr key={period.start}>
+                <th scope="row">{period.start}{period.start !== period.end && ` 至 ${period.end.slice(5)}`}</th>
+                <td>{billableDays(period.days)}</td>
+                <td>{period.season === "peak" ? "旺季" : "淡季"} {dollars(period.storageRate)}</td>
+                <td>{period.ageBand}</td>
+                <td>{dollars(roundCurrency(period.storageFee))}</td>
+                <td>{dollars(roundCurrency(period.agedFee))}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <p>按实际日期逐日估算，遇到月初或费率变化分段。仓储费和老化费分别汇总后取到美分，分段显示值相加可能有尾差。</p>
+      </details>
     </section>
   );
 }
@@ -94,11 +122,13 @@ function ClearanceFormulas() {
     <details className="clearance-formulas">
       <summary>字段说明与算式</summary>
       <p><b>销售数量</b>　当前库存 N，期限 D 天，日销 v。售出件数 Q = min(N, ⌊v × D + 10⁻⁹⌋)，期末转批清 R = N − Q。日销为 0 时整批留到期末。实际清完天数取 D 和 N ÷ v 中较小值，未售罄时含期末批清。</p>
-      <p><b>销售净利</b>　折后售价 P = 原价 × 折扣。每件净利 = P ×（1 − 佣金率 − 广告占比）− 采购 − 头程 − FBA 配送费。先将折后售价和每件净利分别取到美分，再乘售出件数。</p>
-      <p><b>期末批清</b>　每件毛回收 = ASP × 回收率。每件净回款 = 毛回收 − 毛回收的 15% − 按费档和计费重收取的处理费。毛回收、佣金和净回款逐项取到美分。批清损益 = R ×（每件净回款 − 采购 − 头程）。特殊处理按大件档，危险品不能批清。R 大于 0 时缺少正数 ASP 或回收率，整格显示“—”。</p>
-      <p><b>清货期持有费</b>　每 30 天扣减 30 × v 件，月均库存取期初与期末的平均，末期保留 R 件。首月按所选季节，之后随日历切换。第 i 月库龄取当前库龄 + 30 × i + 15（i 从 0 起）。仓储费含适用的库容附加费，满 181 天按原规则计老化费。尾月两项按实际天数 ÷ 30 折算，售罄即停，汇总后取到美分。</p>
-      <p><b>净损益</b>　售出部分净利 + 批清损益 − 清货期持有费 − 站外发帖金额。站外费用每个组合扣一次。亏损额 = max(0, −净损益)。最优组合按净损益最高选取，最小亏损相同时优先取净损益较高者。</p>
-      <p><b>按期售罄</b>　需达成日销 = N ÷ D，门槛向上保留两位小数。单位保本折后价 =（采购 + 头程 + 配送费）÷（1 − 佣金率 − 广告占比），不含持有费和站外发帖。分母不为正时无保本价。</p>
+      <p><b>销售净利</b>　折后售价 P = 原价 × 折扣，单件成本 C = 采购 + 头程，两者分别取到美分。单件售出净利 = P ×（1 − 佣金率 − 广告占比）− C − 本列配送费，取到美分后乘售出件数。</p>
+      <p><b>配送费</b>　按当前日期选费表，再按折后价选档。符合资格且低于 $10 用低价档，$10 至 $50 用普通档，超过 $50 用高价档。2027 费表可取消低价资格，低于 $10 时改用普通档。手填金额适用于全部折扣，填 0 代表免配送费，清空恢复自动。</p>
+      <p><b>期末批清</b>　每件毛回收 = ASP × 回收率。每件净回款 = 毛回收 − 毛回收的 15% − 按费档和计费重收取的处理费。毛回收、佣金和净回款逐项取到美分。批清损益 = R ×（每件净回款 − C）。特殊处理按大件档，危险品不能批清。R 大于 0 时缺少正数 ASP 或回收率，整格显示“—”。</p>
+      <p><b>清货期持有费</b>　从当前日期当天起，按每天期初与期末库存的平均值计算，余货 R 持有至批清。月费率按实际计费天数 ÷ 30 折算，售罄即停。仓储按日历切换，10 月 1 日进入旺季，1 月 1 日恢复淡季，另计适用的库容附加费。05 不沿用手选季节。</p>
+      <p><b>老化费</b>　首日按当前库龄，此后每天加 1。满 181 天后，单件月费取体积费与最低每件费的较高值，沿用豁免和手动费率设置。仓储费与老化费分别汇总取到美分，相加得到持有费。逐日估算与实际账单的库龄快照可能存在差异。</p>
+      <p><b>净损益</b>　售出部分净利 + 批清损益 − 清货期持有费 − 站外发帖金额。每个组合只扣一次站外费，日销为 0 也扣。亏损额 = max(0, −净损益)。最优组合按净损益最高选取，最小亏损相同时优先取净损益较高者。</p>
+      <p><b>按期售罄</b>　需达成日销 = N ÷ D，门槛向上保留两位小数。单位保本折后价 =（C + 本列配送费）÷（1 − 佣金率 − 广告占比），不含持有费、批清损益和站外发帖。分母不为正时无保本价。若售价跨档，需按新档配送费重算。</p>
     </details>
   );
 }
@@ -111,14 +141,17 @@ export default function ClearanceConclusion({ input, base, isDemo, copy }: {
   const [showLoss, setShowLoss] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const plan = useMemo(() => calculateClearance(input, config, base), [input, config, base]);
-  const { rows, best, bestOnTime, requiredDailySales, fulfillmentFee, breakEvenPrice } = plan;
+  const { rows, columns, best, bestOnTime, requiredDailySales, period } = plan;
   const { dailySalesScenarios, discountScenarios, clearanceDays, listPrice } = config;
   const selected = selection && rows[selection[0]]?.[selection[1]];
   const threshold = requiredDailySales === null ? "—" : `${Math.ceil(requiredDailySales * 100 - 1e-9) / 100} 件/天`;
   const insufficient = requiredDailySales !== null && dailySalesScenarios.every(v =>
     v === null || v * (clearanceDays ?? 0) + 1e-9 < input.currentInventory);
   const reasons = [...new Set(rows.flat().map(cell => cell.reason).filter(Boolean))];
-  const auto = config.fulfillmentFee === null;
+  const auto = config.fulfillmentFee == null;
+  const fees = columns.flatMap(col => col.fulfillmentFee === null ? [] : [col.fulfillmentFee]);
+  const feeHint = !fees.length ? "可手动填写" : Math.min(...fees) === Math.max(...fees)
+    ? dollars(fees[0]) : `${dollars(Math.min(...fees))} – ${dollars(Math.max(...fees))}`;
   const update = (changes: Partial<typeof config>) => setConfig(current => ({ ...current, ...changes }));
   const copyCsv = async () => {
     const ok = await copy(buildClearanceCsv(rows)).catch(() => false);
@@ -160,20 +193,28 @@ export default function ClearanceConclusion({ input, base, isDemo, copy }: {
           ))}
           <div className="field-label">
             <span><label htmlFor="clearance-fba">FBA 配送费（$/件）</label>
-              {auto ? <small>自动</small> : <button className="clearance-auto" type="button"
+              {auto ? <small>自动 · 按折后价</small> : <button className="clearance-auto" type="button"
                 onClick={() => update({ fulfillmentFee: null })}>恢复自动</button>}
             </span>
-            <NumberInput id="clearance-fba" showZero min={0} step={0.01} placeholder="可手动填写"
-              value={auto ? fulfillmentFee : config.fulfillmentFee}
-              onRawChange={raw => update({ fulfillmentFee: readNumber(raw) ?? undefined })} />
+            <NumberInput id="clearance-fba" showZero min={0} step={0.01} placeholder={feeHint}
+              value={config.fulfillmentFee}
+              onRawChange={raw => update({ fulfillmentFee: readNumber(raw) })} />
           </div>
         </div>
+        {auto && period && period !== "2026-peak" && (
+          <label className="clearance-eligibility">
+            <input type="checkbox" checked={config.lowPriceFbaEligible}
+              onChange={event => update({ lowPriceFbaEligible: event.target.checked })} />
+            符合低价 FBA 资格
+            <small>汽车用品、小型家电、电脑、乐器及媒体类请取消勾选。仅影响折后价低于 $10 的列。</small>
+          </label>
+        )}
         <small className="exit-hint">
-          {auto ? plan.automatic
-            ? `配送按${plan.automatic.label}、${input.dangerousGoods ? "危险品" : "非服装"}及原价档估算，含基础费的 3.5% 燃油费和适用处理费。默认符合低价资格，跨价格档可手改。`
-            : "填入原价、包装和当前日期后自动估算配送费。日期超出内置费率范围时请手填。"
-            : "所有折扣共用手填配送费。"}
-          {" "}单位保本折后价 <b>{dollars(breakEvenPrice)}</b>。批清仍按 ASP 和回收率计算。
+          {auto ? period
+            ? `按${FULFILLMENT_FEE_PERIOD_INFO[period].label}、${input.dangerousGoods ? "危险品" : "非服装"}及各列折后价估算配送费，含基础费的 3.5% 燃油费和适用处理费。可手填覆盖。`
+            : "请填写当前日期。日期超出内置费率范围时，请手填配送费。"
+            : "所有折扣共用手填配送费，清空恢复自动。"}
+          批清仍按 ASP 和回收率计算。
         </small>
         <ScenarioFields values={dailySalesScenarios} onChange={values => {
           setSelection(null);
@@ -185,6 +226,7 @@ export default function ClearanceConclusion({ input, base, isDemo, copy }: {
         }} />
       </div>
 
+      <p className="clearance-assumptions">日销与折扣独立设定，降价不会自动增加销量。请核对推荐折扣下能否达到对应日销。持有费按实际日期和库龄逐日估算。</p>
       <div className="clearance-summary">
         <div><span>最优组合 · 净损益</span><strong className={tone(best?.netPnl)}>{dollars(best?.netPnl)}</strong>
           <small>{best && combination(best)}</small></div>
@@ -207,11 +249,11 @@ export default function ClearanceConclusion({ input, base, isDemo, copy }: {
       </div>
       <div className="clearance-table-wrap">
         <table aria-label={`清货品${showLoss ? "亏损额" : "净损益"}矩阵`}>
-          <thead><tr><th scope="col">日销 ＼ 折扣</th>
-            {discountScenarios.map((discount, j) => <th scope="col" key={j}>
-              {discountLabel(discount)}
-              <small>{listPrice && listPrice > 0 && discount && discount > 0 && discount <= 1
-                ? dollars(discountedPrice(listPrice, discount)) : "—"}</small>
+          <thead><tr><th scope="col">日销 ＼ 折扣<small>折后售价</small><small>配送费 / 件</small><small>本档保本价</small></th>
+            {columns.map(({ discount, price, fulfillmentFee, breakEvenPrice }, j) => <th scope="col" key={j}>
+              {discountLabel(discount)}<small>{dollars(price)}</small>
+              <small>{dollars(fulfillmentFee)}</small>
+              <small>{dollars(breakEvenPrice)}</small>
             </th>)}
           </tr></thead>
           <tbody>{rows.map((row, i) => <tr key={i}>
@@ -231,7 +273,7 @@ export default function ClearanceConclusion({ input, base, isDemo, copy }: {
           </tr>)}</tbody>
         </table>
       </div>
-      {selected && <ClearanceBreakdown cell={selected} fee={fulfillmentFee} base={base} />}
+      {selected && <ClearanceBreakdown cell={selected} base={base} />}
       <ClearanceFormulas />
     </article>
   );
