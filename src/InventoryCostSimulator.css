@@ -136,9 +136,29 @@
 .inventory-pricing .exit-hint { margin-top: -4px; }
 .inventory-sales-fees { border-top: 1px solid #e5eae6; padding-top: 11px; color: #365542; font-size: 12px; font-weight: 650; }
 .inventory-horizon { padding: 10px 12px; color: #46574e; background: #f3f7f4; border-radius: 6px; font-size: 12px; line-height: 1.65; }
-.inventory-horizon p { margin: 0; }
-.inventory-horizon > div { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-top: 3px; }
-.inventory-horizon .inventory-help { color: #246244; font-weight: 650; }
+.inventory-horizon p { margin: 6px 0 0; }
+.inventory-exit-inputs .section-label small { margin-left: auto; color: #52695b; font-size: 11px; font-weight: 500; }
+.inventory-exit-inputs .field-label { gap: 4px; font-size: 12px; }
+.inventory-exit-inputs .field-label > span { gap: 3px; flex-wrap: wrap; }
+.inventory-exit-inputs :is(#inventory-months-purpose, .exit-hint, .inventory-check-row small) {
+  color: #53665a; font-size: 12px; line-height: 1.6; font-weight: 400;
+}
+.inventory-exit-inputs .input-help { justify-content: center; width: 26px; border-radius: 50%; }
+.inventory-exit-inputs .input-help:is(:hover,:focus-visible) { background: #dfeee3; }
+.inventory-exit-inputs :is(.inventory-check-row b, .exit-mode button) { font-size: 12px; }
+.inventory-exit-inputs :is(.exit-mode small, .liquidation-rate-scenarios > *) { font-size: 11px; }
+.inventory-exit-inputs .exit-choice {
+  color: #315641; background: #eff6f1; padding: 9px 11px; border-radius: 6px;
+  font-weight: 400; line-height: 1.65; overflow-wrap: anywhere;
+}
+.inventory-exit-inputs .exit-choice.is-disposal { color: #744216; background: #fff5e4; }
+.inventory-exit-inputs .exit-choice small { display: block; margin-top: 3px; font-size: 11px; }
+.inventory-exit-inputs .exit-option { display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: start; }
+.inventory-exit-inputs .removal-rate-row { grid-template-columns: 1fr; }
+.inventory-exit-inputs .rate-input { width: 100%; }
+.inventory-exit-inputs .rate-input span { font-size: 10px; }
+.inventory-exit-inputs .rate-input input { height: 44px; font-size: 13px; }
+.inventory-exit-inputs .exit-liquidation-title { padding-top: 14px; border-top: 1px solid #dee6df; }
 
 /* 05 · 清货品结论 */
 .inventory-main .clearance-section { container-type: inline-size; font-variant-numeric: tabular-nums; color: #30453a; }
